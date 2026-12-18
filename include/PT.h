@@ -121,6 +121,8 @@ class PT{
 		bool parallelConstruction = false;
 		int autoFirst = 10;             // automatic update interval: first interval and growth
 		double autoGrowth = 2.0;
+		int updateCount = 0;            // setUpdateCount: number of updates spread over the PTL (0 = off)
+		std::vector<int> updateRounds;  // rounds at which the ladder was updated in the last start()
 
 	public:
 		typedef std::function<void(std::ostream&, const S&)> SolutionWriter;
@@ -247,6 +249,19 @@ class PT{
 			autoFirst = firstInterval; autoGrowth = growth;
 		}
 
+		// ---- v2: number of temperature updates spread over the PTL ----
+		// The ladder is updated 'count' times, evenly over the PTL of the constructor:
+		// at rounds j*PTL/(count+1), j = 1..count (count 1 and PTL 100: at round 50;
+		// count 3: at 25, 50 and 75). It replaces the 8th argument of the constructor
+		// (fixed or automatic interval) and counts rounds of the run, so it is the same
+		// with both exchange schemes and in a resumed run. If the run stops earlier
+		// (time, target, stagnation) the later updates do not happen. 0 turns it off.
+		void setUpdateCount(int count){
+			if(count < 0) throw std::invalid_argument("PTAPI: setUpdateCount needs count >= 0");
+			updateCount = count;
+		}
+		int getUpdateCount() const { return updateCount; }
+
 		// Chooses the first and the last temperature from a sample of moves of the
 		// problem and rebuilds the ladder (same distribution and number of replicas).
 		// Returns {Tmin, Tmax}. See docs/temperatures.md for the rule.
@@ -286,6 +301,9 @@ class PT{
 		const std::vector<S>& getReplicas() const { return finalSols; }                      // final solution of each temperature
 		const std::vector<PTImprovement>& getConvergence() const { return history; }         // every new best solution
 		const std::vector<PTMoveStat>& getMoveStatistics() const { return moveStats; }       // one per registered move
+		// Rounds at which the temperature ladder was updated (by the pair of the first
+		// temperature) in the last start(); empty with update type 0.
+		const std::vector<int>& getUpdateRounds() const { return updateRounds; }
 		// Replicas that travelled from the first temperature to the last and back: the
 		// measure of how well the ladder carries solutions between its two ends.
 		long long getRoundTrips() const { return roundTrips; }
@@ -423,6 +441,13 @@ S PT<S>::start(int thN, P* userProb){
 		nMCMC.front()->setFirstTemp();
 		nMCMC.back()->setLastTemp();
 
+		// setUpdateCount: the rounds of the updates, j*PTL/(count+1), without repetitions
+		std::vector<long long> schedule;
+		for(long long j = 1; j <= updateCount; ++j){
+			const long long r = j*(long long)PTL_/((long long)updateCount + 1);
+			if(r >= 1 && r < PTL_ && (schedule.empty() || r > schedule.back())) schedule.push_back(r);
+		}
+
 		// One exchange node (and one temperature update) for each pair of adjacent temperatures
 		for(int i = 0; i + 1 < n; ++i){
 			NodeTempUp<S>* tu = nullptr;
@@ -437,6 +462,7 @@ S PT<S>::start(int thN, P* userProb){
 			nSwap.emplace_back(new NodeSwap<S>(nMCMC[i+1].get(), nMCMC[i].get(), tu, &consumer, autoUpdate ? autoFirst : tempUpdate,
 				makeRng(usedSeed, streamBase + 0x100000000ull + (unsigned long long)i), v1Compat, i, swapScheme == PT_SWAP_EVEN_ODD, autoUpdate ? autoGrowth : 1.0));
 			nSwap.back()->setProfiling(profiling);
+			if(updateCount > 0 && tu) nSwap.back()->setSchedule(schedule, firstRound);
 		}
 
 		// Edges. The next exchange node comes first in the successor list: the
@@ -540,6 +566,8 @@ S PT<S>::start(int thN, P* userProb){
 	}
 	long long chainsNs = 0, swapNs = 0, updateNs = 0;
 	for(auto& node : nMCMC) chainsNs += node->getRunNs();
+	updateRounds.clear();
+	if(!nSwap.empty() && ut) updateRounds = nSwap.front()->getUpdateRounds();
 	for(auto& node : nSwap){
 		swapRates.push_back(node->getAcceptRate());
 		swapNs += node->getRunNs();
@@ -653,10 +681,11 @@ std::vector<double> PT<S>::calibrateLadder(P* userProb, int thN, double swapRate
 		PT<S>* pt;
 		int PTL, ut, tempUpdate, timePTEnd; float perPTLEnd; double timeLimit; bool hasTarget, hasSeed; unsigned long long seed;
 		std::vector<S> initialSols; std::function<void(const S&, int, double)> onImprove; std::string ckptFile;
-		int stagRounds; double stagSeconds; std::function<bool(const PTStatus&)> stopCondition; bool profiling;
+		int stagRounds; double stagSeconds; std::function<bool(const PTStatus&)> stopCondition; bool profiling; int updateCount;
 		explicit Saved(PT<S>* p): pt(p), PTL(p->PTL_), ut(p->ut), tempUpdate(p->tempUpdate), timePTEnd(p->timePTEnd), perPTLEnd(p->perPTLEnd), timeLimit(p->timeLimit),
 			hasTarget(p->hasTarget), hasSeed(p->hasSeed), seed(p->seed), initialSols(std::move(p->initialSols)), onImprove(std::move(p->onImprove)), ckptFile(std::move(p->ckptFile)),
-			stagRounds(p->stagRounds), stagSeconds(p->stagSeconds), stopCondition(std::move(p->stopCondition)), profiling(p->profiling) {
+			stagRounds(p->stagRounds), stagSeconds(p->stagSeconds), stopCondition(std::move(p->stopCondition)), profiling(p->profiling), updateCount(p->updateCount) {
+			p->updateCount = 0;
 			p->stagRounds = 0; p->stagSeconds = 0.0; p->stopCondition = nullptr; p->profiling = false;
 			p->timePTEnd = 0; p->perPTLEnd = 0.0f; p->timeLimit = 0.0; p->hasTarget = false;
 			p->initialSols.clear(); p->onImprove = nullptr; p->ckptFile.clear(); p->resume_ = Resume();
@@ -665,6 +694,7 @@ std::vector<double> PT<S>::calibrateLadder(P* userProb, int thN, double swapRate
 			pt->PTL_ = PTL; pt->ut = ut; pt->tempUpdate = tempUpdate; pt->timePTEnd = timePTEnd; pt->perPTLEnd = perPTLEnd; pt->timeLimit = timeLimit;
 			pt->hasTarget = hasTarget; pt->hasSeed = hasSeed; pt->seed = seed;
 			pt->stagRounds = stagRounds; pt->stagSeconds = stagSeconds; pt->stopCondition = std::move(stopCondition); pt->profiling = profiling;
+			pt->updateCount = updateCount;
 			pt->initialSols = std::move(initialSols); pt->onImprove = std::move(onImprove); pt->ckptFile = std::move(ckptFile);
 			pt->resume_ = Resume(); pt->pilot_ = Pilot();
 		}

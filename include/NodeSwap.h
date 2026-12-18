@@ -5,6 +5,7 @@
 #include <random>
 #include <chrono>
 #include <algorithm>
+#include <vector>
 #include "NodeTempUp.h"
 #include "ReplicaEst.h"
 
@@ -28,6 +29,13 @@ class NodeSwap: public Node{
 		long long nextUpdate = 0;
 		long long window = 0;
 		double growth = 1.0;
+		// PT::setUpdateCount: the updates happen at these rounds of the whole run
+		// (counted from the start of the PTL, also after a resume), and not by proposals.
+		std::vector<long long> schedule;
+		size_t nextSchedule = 0;
+		long long firstRound = 0;
+		long long sinceUpdate = 0;   // proposals since the previous update
+		std::vector<int> updateRounds;   // rounds at which this pair updated the temperatures
 		bool v1Compat;
 		// time spent in this node and in its temperature updates (PT::setProfiling)
 		bool prof = false;
@@ -52,6 +60,17 @@ class NodeSwap: public Node{
 		}
 
 		void setProfiling(bool on){ prof = on; }
+
+		// Updates at the given rounds of the run instead of every UPL proposals.
+		// 'first' is the number of rounds already done (resumed run).
+		void setSchedule(const std::vector<long long>& rounds, long long first){
+			schedule.clear();
+			for(long long r : rounds) if(r > first) schedule.push_back(r);
+			nextSchedule = 0;
+			firstRound = first;
+			nextUpdate = -1;
+		}
+		const std::vector<int>& getUpdateRounds() const { return updateRounds; }
 		long long getRunNs() const { return runNs; }        // includes getUpdateNs()
 		long long getUpdateNs() const { return updateNs; }
 
@@ -61,8 +80,14 @@ class NodeSwap: public Node{
 			// Even-odd scheme: pairs (0,1), (2,3), ... propose on odd rounds and pairs
 			// (1,2), (3,4), ... on even rounds. The node still runs, to keep the graph.
 			if(tempUp) tempUp->propagate();
-			if(evenOdd && (((index + round) & 1) == 0)) return true;
+			if(!(evenOdd && (((index + round) & 1) == 0))) propose();
+			if(tempUp) updateIfDue();
+			return true;
+		}
+
+		void propose(){
 			++attempts;
+			++sinceUpdate;
 
 			double temp1 = left->getTemp();
 			double temp2 = right->getTemp();
@@ -86,22 +111,34 @@ class NodeSwap: public Node{
 				++accept;
 				++acceptTotal;
 			}
+		}
 
-			if(tempUp && (attempts == nextUpdate)){
+		// Temperature update, every 'window' proposals or at the scheduled rounds.
+		void updateIfDue(){
+			if(schedule.empty()){
+				if(attempts != nextUpdate) return;
+			}else{
+				if(nextSchedule >= schedule.size() || firstRound + round != schedule[nextSchedule]) return;
+				++nextSchedule;
+				if(sinceUpdate == 0) return;   // no proposal since the previous update (even-odd, dense schedule)
+			}
+			{
 				std::chrono::steady_clock::time_point u0;
 				if(prof) u0 = std::chrono::steady_clock::now();
-				tempUp->setacceptRate((double)accept/(double)(v1Compat ? (long long)round : window));
+				tempUp->setacceptRate((double)accept/(double)(v1Compat ? (long long)round : sinceUpdate));
 				tempUp->setEnergy(replicaEstL.Mean(), replicaEstR.Mean());
 				tempUp->run();
 				accept = 0;
 				replicaEstL.Clear();
 				replicaEstR.Clear();
-				if(growth > 1.0) window = std::max(window + 1, (long long)((double)window*growth + 0.5));
-				nextUpdate += window;
+				sinceUpdate = 0;
+				updateRounds.push_back((int)(firstRound + round));
+				if(schedule.empty()){
+					if(growth > 1.0) window = std::max(window + 1, (long long)((double)window*growth + 0.5));
+					nextUpdate += window;
+				}
 				if(prof) updateNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - u0).count();
 			}
-
-			return true;
 		}
 
 		void swap(){

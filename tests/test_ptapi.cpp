@@ -1177,6 +1177,91 @@ TEST(automatic_update_interval){
 	CHECK_THROWS(algo.setAutoUpdate(10, 0.5), std::invalid_argument);
 }
 
+TEST(update_interval_and_update_count){
+	PermS prob(40);
+	auto rounds = [&](int upType, int interval, int count, int scheme){
+		PT<solPerm> algo(0.5f, 8.0f, 8, 20, 100, 1, upType, interval);
+		if(count) algo.setUpdateCount(count);
+		algo.setSwapScheme(scheme);
+		algo.setSeed(5);
+		CHECK(isPermutation(algo.start(4, &prob).sol));
+		return algo.getUpdateRounds();
+	};
+	// fixed interval: proposals of each pair, one per round with the sequential scheme
+	// (there is no exchange after the last round, so none at round 100)
+	const std::vector<int> every10 = {10, 20, 30, 40, 50, 60, 70, 80, 90};
+	CHECK(rounds(1, 10, 0, PT_SWAP_SEQUENTIAL) == every10);
+	// and one every two rounds with the even-odd scheme (pair 0 proposes on odd rounds)
+	CHECK(rounds(1, 10, 0, PT_SWAP_EVEN_ODD) == std::vector<int>({19, 39, 59, 79, 99}));
+	// automatic interval: 10, 20, 40, ... proposals
+	CHECK(rounds(1, PT_UPDATE_AUTO, 0, PT_SWAP_SEQUENTIAL) == std::vector<int>({10, 30, 70}));
+	// number of updates spread over the PTL, the same with both schemes and every type
+	for(int upType = 1; upType <= 6; ++upType)
+		for(int scheme : {PT_SWAP_SEQUENTIAL, PT_SWAP_EVEN_ODD}){
+			CHECK(rounds(upType, 50, 1, scheme) == std::vector<int>({50}));
+			CHECK(rounds(upType, 50, 3, scheme) == std::vector<int>({25, 50, 75}));
+		}
+	CHECK(rounds(1, PT_UPDATE_AUTO, 4, PT_SWAP_SEQUENTIAL) == std::vector<int>({20, 40, 60, 80}));
+	CHECK(rounds(1, 10, 9, PT_SWAP_SEQUENTIAL) == std::vector<int>({10, 20, 30, 40, 50, 60, 70, 80, 90}));
+	CHECK(rounds(1, 10, 500, PT_SWAP_SEQUENTIAL).size() == 99);   // at most one per round, never at the last
+	CHECK(rounds(0, 10, 3, PT_SWAP_SEQUENTIAL).empty());           // type 0: fixed temperatures
+	// the ladder does change with a few updates
+	{
+		PT<solPerm> algo(0.5f, 8.0f, 8, 20, 100, 1, 5, 50);
+		algo.setUpdateCount(3);
+		algo.setSeed(5);
+		algo.start(4, &prob);
+		CHECK(algo.getTemperatures() != algo.getInitialTemperatures());
+	}
+	// reproducible for any number of threads (types 1, 2 and 5)
+	for(int upType : {1, 2, 5}){
+		std::vector<int> ref;
+		for(int th : {1, 3, 8}){
+			PT<solPerm> algo(0.5f, 8.0f, 8, 30, 300, 4, upType, 50);
+			algo.setUpdateCount(7);
+			algo.setSeed(77);
+			solPerm best = algo.start(th, &prob);
+			if(ref.empty()) ref = best.sol;
+			CHECK(best.sol == ref);
+		}
+	}
+	// 0 goes back to the 8th argument; negative values are refused
+	{
+		PT<solPerm> algo(0.5f, 8.0f, 8, 20, 100, 1, 1, 10);
+		algo.setUpdateCount(3);
+		algo.setUpdateCount(0);
+		algo.setSeed(5);
+		algo.start(4, &prob);
+		CHECK(algo.getUpdateRounds() == every10);
+		CHECK_THROWS(algo.setUpdateCount(-1), std::invalid_argument);
+	}
+	// a resumed run keeps the rounds of the whole PTL: 25 is already past, 50 and 75 remain
+	{
+		const std::string file = "test_ptapi_update_count.tmp";
+		std::remove(file.c_str());
+		PT<solPerm> first(0.5f, 8.0f, 8, 20, 40, 4, 5, 50);
+		first.setSeed(9);
+		first.setCheckpoint(file, writePerm);
+		first.start(4, &prob);
+		PT<solPerm> second(0.5f, 8.0f, 8, 20, 100, 4, 5, 50);
+		second.setUpdateCount(3);
+		CHECK(second.loadCheckpoint(file, readPerm));
+		second.start(4, &prob);
+		CHECK(second.getUpdateRounds() == std::vector<int>({50, 75}));
+		std::remove(file.c_str());
+	}
+	// the pilot runs of calibrateLadder use their own interval and keep the setting
+	{
+		PT<solPerm> algo(0.5f, 8.0f, 6, 20, 100, 4, 5, 50);
+		algo.setUpdateCount(2);
+		algo.setSeed(3);
+		algo.calibrateLadder(&prob, 4, 0.23, 60, 2);
+		CHECK(algo.getUpdateCount() == 2);
+		algo.start(4, &prob);
+		CHECK(algo.getUpdateRounds() == std::vector<int>({33, 66}));
+	}
+}
+
 // ---------------------------------------------------------------------------
 // experiments and command line
 // ---------------------------------------------------------------------------
@@ -1544,14 +1629,15 @@ TEST(comparison_of_experiments){
 
 TEST(options_from_the_command_line){
 	const char* args[] = {"prog", "40", "--TEMP_INIT", "0.5", "--TEMP_FIM", "6", "--N_REPLICAS", "6", "--MCL", "30", "--PTL", "80",
-		"--TEMP_DIST", "3", "--TYPE_UPDATE", "5", "--TEMP_UPDATE", "0", "--THREAD_USED", "3", "--SEED", "17", "--STAGNATION_ROUNDS", "1000",
+		"--TEMP_DIST", "3", "--TYPE_UPDATE", "5", "--TEMP_UPDATE", "0", "--UPDATE_COUNT", "4", "--THREAD_USED", "3", "--SEED", "17", "--STAGNATION_ROUNDS", "1000",
 		"--ALPHA", "0.25", "--NAME", "abc", "--IRACE", "2", "--IRACE_COST", "value+time", "--IRACE_TIME_WEIGHT", "100"};
 	const int argc = (int)(sizeof(args)/sizeof(args[0]));
 	PTOptions opt(argc, const_cast<char**>(args));
 	CHECK(opt.instance == "40");
 	CHECK(opt.tempMin == 0.5f && opt.tempMax == 6.0f && opt.replicas == 6 && opt.MCL == 30 && opt.PTL == 80);
 	CHECK(opt.tempDist == 3 && opt.updateType == 5 && opt.updateInterval == PT_UPDATE_AUTO && opt.threads == 3 && opt.seed == 17);
-	CHECK(opt.stagnationRounds == 1000 && opt.tuner == 2);
+	CHECK(opt.stagnationRounds == 1000 && opt.tuner == 2 && opt.updateCount == 4);
+	CHECK(opt.make<solPerm>()->getUpdateCount() == 4);
 	// options of the problem
 	CHECK(opt.has("--ALPHA") && !opt.has("--BETA"));
 	CHECK(opt.get("--ALPHA", 1.0) == 0.25 && opt.get("--BETA", 3) == 3 && opt.get("--NAME", "x") == "abc");
