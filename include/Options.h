@@ -37,6 +37,7 @@ struct PTOptions{
 	int tempDist = 4;              // --TEMP_DIST     1 linear, 2 inverse linear, 3 exponential, 4 geometric
 	int updateType = 0;            // --TYPE_UPDATE   0..6
 	int updateInterval = 50;       // --TEMP_UPDATE   proposals between updates; 0 = automatic
+	int updateCount = 0;           // --UPDATE_COUNT  > 0: this number of updates spread over the PTL (replaces --TEMP_UPDATE)
 	// execution
 	int threads = 0;               // --THREAD_USED   0 = all cores
 	long long seed = -1;           // --SEED          < 0: drawn by the API
@@ -83,6 +84,7 @@ struct PTOptions{
 				else if(k == "--TEMP_DIST") tempDist = std::stoi(v);
 				else if(k == "--TYPE_UPDATE") updateType = std::stoi(v);
 				else if(k == "--TEMP_UPDATE") updateInterval = std::stoi(v);
+				else if(k == "--UPDATE_COUNT") updateCount = std::stoi(v);
 				else if(k == "--THREAD_USED") threads = std::stoi(v);
 				else if(k == "--SEED") seed = std::stoll(v);
 				else if(k == "--TIME_LIMIT") timeLimit = std::stod(v);
@@ -128,6 +130,7 @@ struct PTOptions{
 	template<typename S>
 	void apply(PT<S>& pt) const {
 		if(seed >= 0) pt.setSeed((unsigned long long)seed);
+		if(updateCount > 0) pt.setUpdateCount(updateCount);
 		if(timeLimit > 0.0) pt.setTimeLimit(timeLimit);
 		if(hasTarget) pt.setTargetValue(target);
 		if(stagnationRounds > 0) pt.setStagnationRounds(stagnationRounds);

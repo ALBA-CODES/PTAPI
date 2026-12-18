@@ -1,0 +1,1340 @@
+% PTAPI v2 - technical report (English version of documento.tex).
+% Build with LuaLaTeX (three passes, because of the table of contents):
+%     make            (in this folder)   or   latexmk -lualatex document-en.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{Libertinus Serif}
+\setsansfont{Libertinus Sans}[BoldItalicFont={Libertinus Sans Bold}, BoldItalicFeatures={FakeSlant=0.18}]
+\setmonofont{DejaVu Sans Mono}[Scale=0.80]
+\setmathfont{Libertinus Math}
+\usepackage[english]{babel}
+\usepackage[a4paper,top=24mm,bottom=26mm,left=22mm,right=22mm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[skins,breakable]{tcolorbox}
+\usepackage[hidelinks,pdftitle={PTAPI version 2: changes, methods and user guide}]{hyperref}
+
+\definecolor{azul}{HTML}{1F3A5F}
+\definecolor{ouro}{HTML}{9A8A55}
+\definecolor{fundocod}{HTML}{F6F8FA}
+\definecolor{fundosai}{HTML}{FBFAF5}
+\definecolor{cinza}{HTML}{555555}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em plus 0.1em minus 0.05em}
+\linespread{1.06}
+\setlist{topsep=0.2em,itemsep=0.15em,parsep=0.1em,leftmargin=1.6em}
+\emergencystretch=2em
+
+\titleformat{\section}{\sffamily\bfseries\Large\color{azul}}{\thesection}{0.8em}{}[{\color{azul}\titlerule[0.8pt]}]
+\titleformat{\subsection}{\sffamily\bfseries\large\color{azul}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\sffamily\bfseries\normalsize}{\thesubsubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{2.2em}{0.9em}
+\titlespacing*{\subsection}{0pt}{1.5em}{0.4em}
+\titlespacing*{\subsubsection}{0pt}{1.1em}{0.2em}
+
+% code inside the text
+\newcommand{\code}[1]{{\ttfamily #1}}
+
+% code blocks (C++) and program output
+\lstdefinestyle{base}{basicstyle=\ttfamily\fontsize{9.3}{10.8}\selectfont, columns=fullflexible, keepspaces=true,
+  breaklines=true, breakatwhitespace=false, showstringspaces=false, tabsize=4, extendedchars=true,
+  frame=leftline, framerule=1.6pt, framesep=3mm, xleftmargin=3.6mm, aboveskip=0.7em, belowskip=0.5em}
+\lstdefinestyle{cpp}{style=base, language=C++, rulecolor=\color{azul}, backgroundcolor=\color{fundocod},
+  keywordstyle=\bfseries\color[HTML]{0B5394}, commentstyle=\itshape\color[HTML]{5E7A8A}, stringstyle=\color[HTML]{9C5700},
+  morekeywords={override,nullptr,constexpr,noexcept,size_t}}
+\lstdefinestyle{saida}{style=base, rulecolor=\color{ouro}, backgroundcolor=\color{fundosai}}
+
+% tables
+\newcommand{\cab}[1]{\textsf{\textbf{#1}}}
+\newenvironment{tabela}[1]{\par\smallskip\small\renewcommand{\arraystretch}{1.18}\tabularx{\linewidth}{@{}#1@{}}}{\endtabularx\par\smallskip}
+
+% boxes
+\newtcolorbox{nota}{colback=azul!4, colframe=azul!35, boxrule=0.4pt, arc=1pt, left=3mm, right=3mm, top=1.5mm, bottom=1.5mm,
+  fontupper=\small, before skip=0.8em, after skip=0.8em}
+\newtcolorbox{fonte}{blanker, breakable, borderline west={1.4pt}{0pt}{ouro}, left=3.2mm, fontupper=\small\color{black!80},
+  before skip=0.5em, after skip=0.8em}
+\newenvironment{referencias}{\small\newcommand{\refitem}{\par\hangindent=7mm\hangafter=1 }}{\par}
+
+% Figure 1: dependencies between the nodes
+\newcommand{\FiguraGrafo}{%
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm, font=\sffamily\footnotesize, >={Stealth[length=2mm]},
+  mc/.style={draw=azul, fill=azul!10, rounded corners=1pt, minimum width=24mm, minimum height=8mm},
+  sw/.style={draw=ouro!80!black, fill=ouro!22, rounded corners=1pt, minimum width=24mm, minimum height=9mm, align=center}]
+  \foreach \i in {0,1,2,3}{
+    \node[mc] (a\i) at (40*\i, 44) {MC\textsubscript{\i} ($T_{\i}$)};
+    \node[mc] (b\i) at (40*\i, 0)  {MC\textsubscript{\i} ($T_{\i}$)};
+  }
+  \foreach \i in {0,1,2}{
+    \node[sw] (s\i) at (40*\i+20, 22) {SW\textsubscript{\i}\\[-1pt]{\scriptsize\color{cinza}(+ TU\textsubscript{\i})}};
+  }
+  \foreach \i/\j in {0/1,1/2,2/3}{
+    \draw[->] (a\i.south) -- (s\i);
+    \draw[->] (a\j.south) -- (s\i);
+    \draw[->] (s\i) -- (b\i.north);
+    \draw[->] (s\i) -- (b\j.north);
+  }
+  \draw[->] (s0) -- (s1);
+  \draw[->] (s1) -- (s2);
+  \node[anchor=east, text=cinza] at (-14, 44) {round $r$};
+  \node[anchor=east, text=cinza] at (-14, 0) {round $r+1$};
+\end{tikzpicture}
+\end{center}
+{\small\sffamily\color{black!75}\textbf{Figure 1.} Dependencies between the nodes for four temperatures. Each MC runs MCL Metropolis
+steps; each SW proposes the exchange of the replicas of its pair and, every $\upsilon$ proposals, runs the temperature update (TU).
+The chain SW\textsubscript{0} $\to$ SW\textsubscript{1} $\to$ SW\textsubscript{2} fixes the order of the exchanges within the round.\par}
+\medskip
+}
+
+\begin{document}
+
+\begin{titlepage}
+\sffamily
+\vspace*{70mm}
+{\fontsize{32}{36}\selectfont\bfseries\color{azul} PTAPI — version 2\par}
+\vspace{6mm}
+{\Large Changes made, origin of the new methods\\[2pt] and detailed guide to how it works and how to use it\par}
+\vspace{18mm}
+{\color{cinza}
+Parallel Tempering API in C++ (\textit{dataflow} model for CPU)\\[3pt]
+Technical report of release candidate 2.0 — November 2026\\[3pt]
+Code described: this repository (core in \code{include/})\par}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\section{What this document is}\label{s1}
+
+This document records everything that changed from the original PTAPI (called v1 here; its core is in the folder \code{v1/\allowbreak{}}) to version 2, explains how v2 works inside and shows, with complete programs, how to use it. For each new method the publication it came from is given; when a rule is an adaptation or a procedure of this version, that is said explicitly, so that no paper is credited with something it does not contain.
+
+Version 2 was built under four principles:
+
+\begin{itemize}
+\item \textbf{The API stays generic.} The core does not know the problem; a new problem only needs a solution struct and a class derived from \code{Problem<S>}.
+\item \textbf{Source compatibility.} Programs written for v1 compile unchanged: the \code{PT} constructor, \code{start()}, \code{getBestSol()}, \code{getBestPTLSolIndex()}, \code{getPTLEnd()}, \code{setTimeEnd()} and \code{setPTLStopEnd()} did not change.
+\item \textbf{Every change is measured.} Time (compared with v1 on the same program) and quality (mean of 20 seeds) were measured at every change; the numbers are in \hyperref[s9]{Section 9}.
+\item \textbf{Permanent unit tests.} The suite in \code{tests/\allowbreak{}} has 45 tests and passes in three modes: normal, ThreadSanitizer, and AddressSanitizer + UBSan. \end{itemize}
+
+The v1 code was not modified. The measurements in this document were taken on a machine with 24 logical cores, with g++ 15.2 and \code{-O3}.
+
+\begin{nota}
+\textbf{Convention.} $T$ is the temperature and $\beta = 1/T$. The temperatures are numbered from $T_{0}$ (the first) to $T_{M-1}$ (the last); in distributions 1, 3 and 4 the first is the coldest. $E$ is the value of the objective function (\code{evalSol}); the API minimizes. MCL is the length of each Markov chain and PTL the number of exchange rounds.
+\end{nota}
+
+\section{How API v2 works}\label{s2}
+
+\subsection{The three steps}
+
+Using the API takes the same three steps as in v1:
+
+\begin{enumerate}
+\item \textbf{Solution}: a \code{struct} that inherits from \code{solution}. The base holds the field \code{double evalSol}, where the cost goes; the rest is the encoding of the problem.
+\item \textbf{Problem}: a class that inherits from \code{Problem<S>} and implements \code{construction()} (an evaluated initial solution), \code{neighbor()} (one neighbour) and \code{evaluate()} (the cost).
+\item \textbf{PT}: a \code{PT<S>} object created with the parameters of the algorithm, and the call \code{start(\allowbreak{}threads, \&problem)}, which returns the best solution. \end{enumerate}
+
+The constructor has eight arguments, the same as in v1:
+
+\begin{lstlisting}[style=cpp]
+PT<S> pt(tempMin, tempMax, replicas, MCL, PTL,
+         distribution, updateType, updateInterval);
+\end{lstlisting}
+
+\begin{tabela}{l>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Argument} & \cab{Meaning} \\
+\midrule
+\code{tempMin}, \code{tempMax} & First and last temperature of the ladder. \\
+\code{replicas} & Number of temperatures (one replica at each). \\
+\code{MCL} & Moves each replica makes between two exchange proposals. \\
+\code{PTL} & Number of rounds (each round: MCL moves per replica and the exchange proposals). \\
+\code{distribution} & Initial distribution of the temperatures: 1 linear, 2 inverse linear, 3 exponential, 4 geometric progression. \\
+\code{updateType} & Rule for the dynamic update of the temperatures, from 0 to 6 (\hyperref[s7]{Section 7}). \\
+\code{updateInterval} & Number of exchange proposals of each pair between two temperature updates: with the default exchange scheme, a number of rounds (\hyperref[s7]{Section 7}). \\
+\bottomrule
+\end{tabela}
+
+\subsection{The \textit{dataflow} graph}
+
+The run is described by a task graph. There are three kinds of node:
+
+\begin{itemize}
+\item \textbf{MC} (\code{NodeMCMC}): a homogeneous Markov chain of MCL steps at one temperature. There is one MC node per temperature; it holds the replica that is at that temperature.
+\item \textbf{SW} (\code{NodeSwap}): the exchange proposal between two adjacent temperatures. There is one SW node per pair.
+\item \textbf{TU} (\code{NodeTempUp}): the temperature update of a pair. It is not scheduled separately: it runs inside the SW node it belongs to, every \code{updateInterval} proposals. \end{itemize}
+
+The edges say who waits for whom. Node SW\textsubscript{$i$} can only run after MC\textsubscript{$i$} and MC\textsubscript{$i+1$} have finished the chain of the round, and after SW\textsubscript{$i-1$} has run. The MC\textsubscript{$i$} nodes of the next round become ready when the exchanges that involve them (SW\textsubscript{$i-1$} and SW\textsubscript{$i$}) have finished. The nodes are reused in every round; the figure unfolds two rounds to show the dependencies.
+
+\FiguraGrafo
+
+This structure is the same as in the thesis; what changed in v2 is the way it is executed (\hyperref[s4]{Section 4}). With a single replica the graph is one MC node linked to itself: plain Metropolis.
+
+\subsection{One round}
+
+\textbf{MC node.} For the current solution $s$ at temperature $T$, it repeats MCL times: it generates an evaluated neighbour $s'$, computes $\Delta = E(s') - E(s)$ and accepts the neighbour if
+
+\[
+\Delta \le 0 \quad\text{or}\quad u \le \exp(-\Delta/T), \qquad \text{with } u \text{ uniform on } [0,1).
+\]
+
+When a move improves the replica's solution, it is compared with the global best solution, which is updated at once (in v1 the best was collected from the nodes only at the end).
+
+\textbf{SW node.} For the replicas at temperatures $T_{i}$ and $T_{i+1}$, with costs $E_{i}$ and $E_{i+1}$, the exchange is accepted with probability
+
+\[
+p = \min\bigl\{1,\ \exp\bigl[(\beta_{i+1}-\beta_i)(E_{i+1}-E_i)\bigr]\bigr\}.
+\]
+
+Exchanging means swapping the solutions between the two MC nodes (a \code{std::swap}, with no copy); the temperatures stay with the nodes. A label used to measure round trips travels with the solution: the replica is labelled ``going up'' when it passes the first temperature and ``going down'' when it passes the last.
+
+\textbf{End.} The run ends when all replicas have completed PTL rounds or when one of the optional criteria is met (\hyperref[s6]{Section 6.3}).
+
+\subsection{The thread pool}
+
+The ready nodes wait in a single queue. Each thread of the pool takes a node, runs it and notifies the successors; each node has an atomic counter of pending dependencies and enters the queue when the counter reaches zero. Three decisions reduce the cost of scheduling:
+
+\begin{itemize}
+\item \textbf{Continuation on the same thread.} When it finishes a node, the thread itself runs the next successor that became ready, without going through the queue. The preferred successor of an SW is the next SW, so that one thread walks the chain of exchanges (which is cheap) and hands the MC nodes to the others.
+\item \textbf{Two-phase waiting.} A thread with no work spins for a limited number of iterations (\code{PTAPI\_\allowbreak{}SPIN}, default 5000) and only then sleeps. In v1 idle threads busy-waited at 100\% CPU, including the thread that called \code{start()}.
+\item \textbf{Number of threads.} min(\code{thN}, replicas) threads are created, because there are never more ready MC nodes than replicas; \code{thN $\le$ 0} means all cores. \end{itemize}
+
+The value 5000 of \code{PTAPI\_\allowbreak{}SPIN} was chosen by measuring from 0 to 200000 on an idle and on a loaded machine; it can be changed at compile time with \code{-DPTAPI\_\allowbreak{}SPIN=n}.
+
+\subsection{Random numbers and reproducibility}
+
+Each node (MC and SW) has its own \code{std::mt19937\_\allowbreak{}64} generator, derived from a single seed and from the node's index. The problem code obtains the generator of the replica being executed with \code{ptapi::rng()}, \code{ptapi::randInt(\allowbreak{}a, b)} and \code{ptapi::rand01()}. In v1 all nodes were seeded with the same default seed, and the examples created a \code{std::random\_\allowbreak{}device} and a new generator at every call of \code{neighbor()}, which is slow and makes it impossible to repeat a run.
+
+Because the graph fixes the order in which data are read and written, a run that uses only the API's generators and ends by PTL gives the same result for any number of threads. This holds for update types 0, 1, 2 and 5; types 3, 4 and 6 read statistics of other pairs while those are running and are therefore not guaranteed to be reproducible (\hyperref[s7]{Section 7}). Stops by time are not reproducible either, by nature.
+
+\subsection{Where the API ends and the problem begins}
+
+The problem class declares \code{evaluate} in any of three forms; the API finds out which at compile time, from the type of the pointer passed to \code{start()} (that is why the pointer must be of the class itself, \code{SSP*}, and not \code{Problem<solSSP>*}):
+
+\begin{lstlisting}[style=cpp]
+S      evaluate(S sol);          // returns the evaluated solution (it may also modify it)
+double evaluate(S sol);          // form of the examples published with v1
+double evaluate(const S& sol);   // no copy of the solution
+\end{lstlisting}
+
+The chain step calls a single virtual function, \code{neighborEval(\allowbreak{}const S\& current, S\& candidate)}, whose default implementation is \code{candidate = evaluate(\allowbreak{}neighbor(\allowbreak{}current))}. Overriding it is optional, and it is what speeds up a problem the most (\hyperref[s6]{Section 6.1}).
+
+\clearpage
+\section{User guide with a complete example}\label{s3}
+
+The program below solves number partitioning: split 60 integers into two groups whose sums are as close as possible. It is the file \code{docs/\allowbreak{}report/\allowbreak{}src/\allowbreak{}guide.cpp}, compiled and run to produce the output shown. A problem different from the API's examples was chosen to show that only the problem class changes.
+
+\subsubsection*{Steps 1 and 2: solution and problem}
+
+\lstinputlisting[style=cpp,firstline=4,lastline=59]{guide.cpp}
+
+Points to note:
+
+\begin{itemize}
+\item \code{construction()} returns the solution already evaluated (\code{evalSol} filled in).
+\item The random numbers come from \code{ptapi::randInt}; that is what makes the run reproducible with \code{setSeed()}.
+\item \code{neighbor()} and \code{evaluate()} are enough for the API to work. \code{neighborEval()} is the fast version of the same step: it reuses the memory of \code{cand} and computes the cost from the current cost, in constant time. The solution keeps the auxiliary value \code{diff} precisely to allow this incremental evaluation.
+\item On entry to \code{neighborEval}, \code{cand} is a valid solution with arbitrary content (usually the solution rejected in the previous step); therefore all of its fields must be written. \end{itemize}
+
+\subsubsection*{Step 3: the PT}
+
+\lstinputlisting[style=cpp,firstline=61,lastline=76]{guide.cpp}
+
+Compiling and running (C++17 or newer; the API is header-only):
+
+\begin{lstlisting}[style=saida]
+$ g++ guide.cpp -std=c++17 -O3 -pthread -o guide
+$ ./guide
+best difference: 1 (round 1411 of 2000, 80.2 ms of 113.6 ms)
+12800000 evaluations on 16 threads, seed 42
+round trips: 12   barrier: 5.96
+final ladder : 10 22 46 100 215 464 1000 2154 4642 10000 21544 46416 100000 215443 464159 1000000
+exchange rate: 0.40 0.47 0.51 0.59 0.65 0.71 0.62 0.66 0.62 0.63 0.65 0.61 0.62 0.64 0.65
+\end{lstlisting}
+
+\subsubsection*{Reading the output}
+
+\begin{itemize}
+\item \textbf{Best solution}: a difference of 1 between the groups, found in round 1411. The 2000 rounds of 16 replicas with MCL 400 add up to 12.8 million evaluations in 114 ms.
+\item \textbf{Exchange rate}: there is one value per pair of adjacent temperatures. Rates between 40\% and 71\% point to a ladder denser than needed: 16 replicas are more than the range from 10 to $10^{6}$ calls for in this problem.
+\item \textbf{Barrier}: the sum of the rejection rates of the exchanges, 5.96 (\hyperref[s6]{Section 6.7}).
+\item \textbf{Round trips}: 12 replicas went from the first temperature to the last and back. \end{itemize}
+
+\subsubsection*{Letting the API adjust the ladder}
+
+Changing only the seventh argument of the constructor from 0 to 5 (stochastic approximation, \hyperref[s7]{Section 7}), the same run ends with this ladder:
+
+\begin{lstlisting}[style=saida]
+best difference: 1 (round 71 of 2000, 4.7 ms of 118.1 ms)
+round trips: 10   barrier: 4.97
+final ladder : 10 19 118 1105 7668 53993 414053 1000000 1000000 1000000 1000000 1000000 ...
+exchange rate: 0.33 0.30 0.28 0.27 0.26 0.24 0.55 0.89 0.95 0.99 1.00 1.00 1.00 0.99 1.00
+\end{lstlisting}
+
+The rule spread the temperatures out until the rates were close to 23\% and, as a result, the ladder reached the maximum temperature at the eighth replica; the other eight piled up at the limit. That is the practical reading of the result: for this problem and this range, about eight replicas are enough. Both results (type 0 and type 5) repeat exactly in another run with the same seed.
+
+\section{Internal changes and performance}\label{s4}
+
+The algorithm and the graph are those of v1. What changed is the implementation of the scheduling and of the chain step:
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Topic} & \cab{v1} & \cab{v2} \\
+\midrule
+Idle threads & Busy waiting (100\% CPU), including the thread that called \code{start()}. & Spin for a few microseconds, then sleep. \\
+Number of threads & Always \code{thN}. & min(\code{thN}, replicas); \code{thN $\le$ 0} uses all cores. \\
+Node dependencies & Mutex and a vector of flags scanned at every notification. & One atomic counter per node. \\
+Queues & One queue with a mutex per thread, scanned in a loop. & One queue; the thread itself runs the next ready node. \\
+Copies per MC step & 3 to 4 deep copies of the solution. & 1 copy (none with \code{neighborEval}). \\
+Replica exchange & 3 to 4 deep copies. & \code{std::swap}. \\
+Best solution & Collected from the nodes at the end. & Global, updated when it is found. \\
+Random numbers & All nodes with the same default seed. & One generator per node, derived from one seed. \\
+Memory & Nodes and pool never freed. & Freed at the end of \code{start()}. \\
+Exceptions from the problem & Terminated the program. & Stop the run and are rethrown by \code{start()}. \\
+\bottomrule
+\end{tabela}
+
+\subsection*{Measured time}
+
+The program \code{bench/\allowbreak{}bench.cpp} uses only the interface common to both versions and is compiled once with each. The table gives the wall-clock time on an idle machine (lower is better). ``TSP'' is a synthetic problem with a cheap evaluation, which exposes the cost of the API itself; ``SD'' is the real problem in the folder \code{v1/\allowbreak{}SD/\allowbreak{}}, with an expensive evaluation.
+
+\begin{tabela}{>{\raggedright\arraybackslash}Xrrr}
+\toprule
+\cab{Problem [replicas, MCL, PTL, threads]} & \cab{v1 (s)} & \cab{v2 (s)} & \cab{v2 / v1} \\
+\midrule
+TSP 100 [8, 500, 2000, 8] & 0.702 & 0.604 & 0.86 \\
+TSP 100 [8, 500, 2000, 24] & 0.814 & 0.596 & 0.73 \\
+TSP 100 [30, 500, 500, 24] & 0.323 & 0.276 & 0.85 \\
+TSP 100 [16, 20, 20000, 16] & 0.507 & 0.471 & 0.93 \\
+SD [8, 300, 60, 8] & 3.76 & 3.79 & 1.01 \\
+SD [8, 300, 60, 24] & 4.60 & 3.99 & 0.87 \\
+SD [30, 300, 16, 24] & 1.76 & 1.64 & 0.93 \\
+\bottomrule
+\end{tabela}
+
+In the case SD [8, 300, 60, 8] the wall-clock time is the same, but the CPU time fell from 33.8 s to 25.9 s: the difference is the busy waiting that no longer exists. The four TSP rows were measured with the current version, after all the changes described in this document (means of 6 to 8 interleaved runs); the SD rows were measured before checkpointing, moves, the exchange scheme and calibration were added, and were not repeated. None of the functions added after the first measurement changed the chain loop, and the project's rule is that v2 must not be slower than v1: the benchmark is repeated for every block of changes.
+
+These numbers use the v1 interface (\code{neighbor} + \code{evaluate}). The larger gain is in \code{neighborEval}, which depends on the problem: on the 200-city TSP the same search, with the same seed and the same result, went from 2.6–2.9 to 13.2 million evaluations per second (\hyperref[s6]{Section 6.1}).
+
+\section{Behaviour that differs from v1}\label{s5}
+
+The v1 code compiles unchanged, but some numerical results change. The differences are the following; \code{setV1Compatibility(\allowbreak{}true)} restores the first three, to reproduce results already published.
+
+\begin{itemize}
+\item \textbf{Exchange criterion with a real-valued objective.} v1 converted the energy of the replicas to \code{int} before the exchange test (and stored the best value as \code{int}). v2 uses \code{double}. Nothing changes for integer objectives.
+\item \textbf{Exchange rate used by type 1 (23\%).} v1 divided the exchanges accepted since the last update by the total number of rounds; v2 divides by the size of the window, as described in the thesis.
+\item \textbf{Rules of types 1 and 2.} In v2 they keep the first and the last temperature and keep the ladder ordered (\hyperref[s7]{Section 7}). In v1 type 1 only brought temperatures closer together, so the ladder drifted down and the maximum temperature was lost; type 2 accepted any positive value.
+\item \textbf{Type 3.} The rule is that of the thesis, unchanged; only the values shared between pairs became atomic (there was a data race reported by ThreadSanitizer).
+\item \textbf{Round-trip labels.} They are kept by the API. The fields \code{Nup}/\code{Ndown} remain in \code{solution} only so that old code compiles; they are ignored.
+\item \textbf{Time limit.} It is checked by the thread that called \code{start()}; the MC nodes stop at the next step, and not after one or two more rounds.
+\item \textbf{Invalid parameters} (distribution, update type, zero replicas) throw \code{std::invalid\_\allowbreak{}argument}. One replica is accepted.
+\item \code{start()} can be called more than once on the same object, and the headers can be included in more than one \code{.cpp}.
+\item \code{using namespace std;} is still exported by \code{PT.h}, for compatibility; \code{-DPTAPI\_\allowbreak{}NO\_\allowbreak{}USING\_\allowbreak{}NAMESPACE\_\allowbreak{}STD} turns it off. \end{itemize}
+
+The effect of the old type-1 rule shows in the example \code{exampleV1Compatibility} (geometric ladder from 1 to 60, 12 replicas, 2000 rounds):
+
+\begin{lstlisting}[style=saida]
+type 1, v2 rule:  final ladder  1.00 1.17 1.20 1.88 2.16 3.44 6.28 9.19 13.95 21.61 41.16 60.00
+type 1, v1 rule:  final ladder  1.00 1.02 1.00 0.97 0.89 0.83 0.81 0.79  0.75  0.62  0.53  0.52
+\end{lstlisting}
+
+\section{New functions}\label{s6}
+
+All are optional. The configuration functions are called before \code{start()}; the result functions describe the last \code{start()}. For each group there is a short program in \code{example/\allowbreak{}functions/\allowbreak{}}, on the same problem (random Euclidean TSP with the 2-opt move, in \code{tsp.h}); the outputs reproduced below come from those programs.
+
+\subsection{Evaluation and chain step}
+
+\begin{lstlisting}[style=cpp]
+virtual void neighborEval(const S& current, S& candidate);   // in Problem<S>
+\end{lstlisting}
+
+It writes into \code{candidate} an evaluated neighbour of \code{current}. The default implementation calls \code{neighbor()} and \code{evaluate()}. Overriding it makes it possible (a) to reuse the memory already allocated in \code{candidate}, removing the copies, and (b) to compute the cost incrementally. On the TSP with 2-opt, for instance, the new cost comes from four distances:
+
+\begin{lstlisting}[style=cpp]
+void neighborEval(const solTSP& cur, solTSP& cand){
+    int a, b;
+    do{ a = ptapi::randInt(0, n-1); b = ptapi::randInt(0, n-1); }while(a == b);
+    if(a > b) std::swap(a, b);
+
+    cand.sol = cur.sol;                                   // reuses the memory of 'cand'
+    std::reverse(cand.sol.begin()+a, cand.sol.begin()+b+1);
+
+    if(a == 0 && b == n-1){ cand.evalSol = cur.evalSol; return; }
+    int pa = cur.sol[(a+n-1)%n], ca = cur.sol[a], cb = cur.sol[b], nb = cur.sol[(b+1)%n];
+    cand.evalSol = cur.evalSol - dist(pa,ca) - dist(cb,nb) + dist(pa,cb) + dist(ca,nb);
+}
+\end{lstlisting}
+
+Output of \code{exampleEvaluate} (200 cities, same seed in the four runs):
+
+\begin{lstlisting}[style=saida]
+S evaluate(S)                    best  11596     705.6 ms     2.6 million evaluations/s
+double evaluate(S)               best  11596     628.5 ms     2.9 million evaluations/s
+double evaluate(const S&)        best  11596     696.6 ms     2.6 million evaluations/s
+neighborEval() with delta        best  11596     136.1 ms    13.2 million evaluations/s
+the four forms reached the same solution
+\end{lstlisting}
+
+If the class overrides \code{neighborEval} and no initial solutions are given, \code{evaluate} does not even need to exist.
+
+\subsection{Seed}
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Function} & \cab{Effect} \\
+\midrule
+\code{setSeed(\allowbreak{}unsigned long long)} & Sets the seed of the run. \\
+\code{getSeed()} & Seed used in the last \code{start()}. Without \code{setSeed} the API draws one; reading it makes it possible to repeat an interesting run later. \\
+\code{ptapi::rng()}, \code{ptapi::randInt(\allowbreak{}a, b)}, \code{ptapi::rand01()} & Generator of the running replica, uniform integer in [a, b] and uniform real in [0, 1), for use inside the problem class. \\
+\bottomrule
+\end{tabela}
+
+\begin{lstlisting}[style=saida]
+seed 42   1 thread: 7518   4 threads: 7518   all cores (12): 7518
+seed 43   7535
+drawn seed 8806199900061321338   7552   repeated: 7552
+\end{lstlisting}
+
+\subsection{Stop criteria}
+
+The PTL of the constructor is always a limit. The others are optional and can be combined; the first one reached ends the run.
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Function} & \cab{Effect} \\
+\midrule
+\code{setTimeLimit(\allowbreak{}double seconds)} & Time limit with fractions of a second (v1's \code{setTimeEnd(\allowbreak{}int)} is still accepted). \\
+\code{setTargetValue(\allowbreak{}double)} & Stops when the best solution is less than or equal to the target. \\
+\code{setPTLStopEnd(\allowbreak{}float fraction)} & From v1: stops after this fraction of the PTL without a new best solution. \\
+\code{setOnImprove(\allowbreak{}f)} & \code{f(\allowbreak{}const S\& sol, int round, double ms)} is called at each new best solution, from a worker thread, one call at a time. \\
+\code{requestStop()} & Ends a \code{start()} in progress; it can be called from another thread or from inside \code{setOnImprove}. \\
+\code{setStagnationRounds(int)} & Stops after this number of rounds without a new best solution (an absolute number, not a fraction of the PTL). \\
+\code{setStagnationTime(double seconds)} & Stops after this time without a new best solution. \\
+\code{setLowerBound(bound, gap)} & Stops when the best solution is within \code{gap} (relative) of a known lower bound: best $\le$ bound $+$ gap $\times$ |bound|. \\
+\code{setStopCondition(f)} & Any other rule: \code{f(const PTStatus\&)} is called at the end of each round and ends the run when it returns \code{true}. \code{PTStatus} holds \code{round}, \code{elapsedMs}, \code{bestValue}, \code{bestRound} and \code{bestMs}. \\
+\code{getStopReason()}, \code{getStopReasonName()} & Why the run ended: PTL, time, target, stagnation, user request, condition or error. \\
+\bottomrule
+\end{tabela}
+
+\begin{lstlisting}[style=cpp]
+PT<solTSP> algo(1.0f, 60.0f, 12, 200, 2000000000, 4, 0, 50);   // "unlimited" PTL
+algo.setTimeLimit(10.0);                                       // safety net
+algo.setTargetValue(9000.0);                                   // what actually stops it
+algo.setOnImprove([&](const solTSP& sol, int round, double ms){
+    printf("new best %.0f in round %d (%.1f ms)\n", sol.evalSol, round, ms);
+});
+solTSP s = algo.start(0, &prob);
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida]
+time limit of 0.25 s         best   7468   stopped at round    1763     250.9 ms
+target value of 9000         best   8999   stopped at round      44       6.1 ms
+10% of PTL without improving best   7455   stopped at round    3246     509.9 ms
+stopped by another thread    best   7459   stopped at round    1445     151.4 ms
+\end{lstlisting}
+
+A criterion written by the user and, after it, the output of \code{exampleStop} for the new triggers; the last column is the reason the run ended:
+
+\begin{lstlisting}[style=cpp]
+// stops when the search has gone, without improving, three times the time of the current best (at most 0.5 s)
+algo.setStopCondition([](const PTStatus& st){
+    return st.elapsedMs > 50.0 && (st.elapsedMs - st.bestMs) > std::min(3.0*st.bestMs, 500.0);
+});
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida]
+800 rounds without improving   best   7533   round    1969      58.8 ms   stop: stagnation
+0.15 s without improving       best   7386   round   13109     370.2 ms   stop: stagnation
+within 5% of the bound 7300    best   7645   round     214       6.4 ms   stop: target
+user-defined condition         best   7374   round   40358    1166.7 ms   stop: condition
+\end{lstlisting}
+
+\subsection{Temperature ladder and initial solutions}
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Function} & \cab{Effect} \\
+\midrule
+\code{setTemperatures(\allowbreak{}vector<double>)} & Ladder defined by the user: any values and any number of replicas (replaces the temperatures and the number of replicas of the constructor). \\
+\code{getInitialTemperatures()} & Initial ladder. \\
+\code{getTemperatures()} & Final ladder, after the dynamic updates. \\
+\code{setInitialSolutions(\allowbreak{}vector<S>)} & Warm start: the replicas start from given solutions instead of \code{construction()}. The API evaluates the solutions; if there are fewer solutions than replicas, they are assigned cyclically. \\
+\code{getReplicas()} & Final solution at each temperature; serves as input for a second stage. \\
+\bottomrule
+\end{tabela}
+
+The four distributions of the constructor, from 1 to 60 with 8 replicas (distribution 2 goes from the maximum to the minimum, as in v1; the others are increasing):
+
+\begin{lstlisting}[style=saida]
+1 linear            1.00    9.43   17.86   26.29   34.71   43.14   51.57   60.00
+2 inverse linear   60.00    6.36    3.36    2.28    1.73    1.39    1.16    1.00
+3 exponential       1.00    1.79    3.22    5.78   10.38   18.63   33.43   60.00
+4 geometric         1.00    1.79    3.22    5.78   10.38   18.63   33.43   60.00
+\end{lstlisting}
+
+Warm start on the 200-city TSP, in a short run (\code{exampleInitialSolutions}):
+
+\begin{lstlisting}[style=saida]
+nearest neighbour tour (city 0)   13908
+random start                      13651   first best at 106246
+start from nearest neighbour      11443   first best at 13908
+second stage from its replicas    11170
+\end{lstlisting}
+
+\textbf{Constructive heuristic inside the problem.} The function \code{constructionReplica(index, count)} can be overridden in the problem class; it builds the solution of one replica knowing its position in the ladder (0 is the first temperature). The default implementation calls \code{construction()}. This way the heuristic is part of the problem and nothing needs to be prepared in the main program:
+
+\begin{lstlisting}[style=cpp]
+// cold half of the ladder: nearest neighbour, one starting city per replica;
+// hot half: random solutions, which keep the diversity
+solTSP constructionReplica(int index, int count) override {
+    if(index >= count/2) return construction();
+    solTSP s = nearestNeighbour(index % n);
+    s.evalSol = evaluate(s);                 // must return the evaluated solution
+    return s;
+}
+\end{lstlisting}
+
+With \code{setParallelConstruction(true)} the replicas are built by several threads at the same time, which pays off when the heuristic is expensive: in the suite's test, 8 replicas with a construction of 30 ms each took 241 ms in sequence and 30 ms in parallel. The solutions built do not depend on the threads, because each replica has its own random generator; the construction code only needs to be safe for simultaneous calls, as \code{neighbor()} already is. The default is still construction in sequence, as in v1.
+
+\subsection{Several moves with probabilities}
+
+A problem with more than one kind of move registers a weight for each one and asks the API which one to apply. After the run, the API reports how many times each move was proposed and accepted.
+
+\begin{lstlisting}[style=cpp]
+class TSPMoves: public Problem<solTSP>{
+  public:
+    TSPMoves(int n_): base(n_), n(n_){
+        setMoveProbabilities({0.6, 0.1, 0.3});       // weights; the API normalizes them
+    }
+    solTSP neighbor(solTSP s){
+        int a, b;
+        do{ a = ptapi::randInt(0, n-1); b = ptapi::randInt(0, n-1); }while(a == b);
+        switch(chooseMove()){                        // draws the move
+            case 0:  /* 2-opt     */ if(a > b) std::swap(a, b);
+                                     std::reverse(s.sol.begin()+a, s.sol.begin()+b+1); break;
+            case 1:  /* swap      */ std::swap(s.sol[a], s.sol[b]); break;
+            default: /* insertion */ { int c = s.sol[a]; s.sol.erase(s.sol.begin()+a);
+                                       s.sol.insert(s.sol.begin()+b, c); }
+        }
+        return s;
+    }
+    // ...
+};
+
+for(const PTMoveStat& m : algo.getMoveStatistics())   // {proposed, accepted}, one per move
+    printf("%lld proposed, %lld accepted\n", m.proposed, m.accepted);
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida]
+60% 2-opt, 10% swap, 30% insertion: best 7510
+   2-opt      probability 0.60   proposed   1440556   accepted    17578 ( 1.2%)
+   swap       probability 0.10   proposed    239866   accepted     1937 ( 0.8%)
+   insertion  probability 0.30   proposed    719578   accepted     7418 ( 1.0%)
+\end{lstlisting}
+
+The counts add up all temperatures. If the class does not register moves, the chain loop is the same as before and nothing is counted. The probabilities are fixed during the run; the API does not adapt them.
+
+\subsection{Checkpoint and resume}
+
+The checkpoint file stores the temperatures, the solution of each replica, the best solution, and the rounds and time already used. The API writes the objective values; the user provides two functions, one that writes and one that reads the rest of a solution.
+
+\begin{lstlisting}[style=cpp]
+auto write = [](std::ostream& out, const solTSP& s){ for(int c : s.sol) out << c << ' '; };
+auto read  = [n](std::istream& in, solTSP& s){ s.sol.resize(n); for(int& c : s.sol) in >> c; };
+
+PT<solTSP> algo(1.0f, 60.0f, 12, 300, 3000, 4, 0, 50);
+algo.loadCheckpoint("job.ckpt", read);          // continues the saved run, if the file exists
+algo.setCheckpoint("job.ckpt", write, 60.0);    // saves every minute and at the end
+solTSP best = algo.start(0, &prob);
+\end{lstlisting}
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Function} & \cab{Effect} \\
+\midrule
+\code{setCheckpoint(\allowbreak{}file, writer, everySeconds)} & Saves the state at the end of \code{start()} and, if the interval is greater than zero, periodically. \\
+\code{loadCheckpoint(\allowbreak{}file, reader)} & The next \code{start()} continues the saved run. Returns \code{false} if the file does not exist and throws \code{std::runtime\_\allowbreak{}error} if it is damaged. \\
+\code{saveCheckpoint(\allowbreak{}file, writer)} & Saves, on demand, the state of the last \code{start()}. \\
+\bottomrule
+\end{tabela}
+
+A resumed run uses up the remaining PTL and time. The periodic copy is taken by each replica at the end of its round, without stopping the others; the file is written under another name and only replaces the previous one when it is complete, so that a crash during writing does not destroy the previous checkpoint.
+
+\begin{lstlisting}[style=saida]
+new run:  rounds  912 of 3000   best  11253   time of the job so far   150.3 ms
+resumed:  rounds 3000 of 3000   best  11049   time of the job so far   606.7 ms
+\end{lstlisting}
+
+\begin{nota}
+\textbf{What resuming is not.} It is a continuation of the search, not a bit-for-bit repetition: the random generators and the statistics of the dynamic updates start over, and \code{getConvergence()} lists only the improvements found after resuming. The periodic copy can be up to one interval old.
+\end{nota}
+
+\subsection{Exchange scheme and ladder diagnostics}
+
+\begin{lstlisting}[style=cpp]
+algo.setSwapScheme(PT_SWAP_SEQUENTIAL);   // default, as in v1
+algo.setSwapScheme(PT_SWAP_EVEN_ODD);     // alternating pairs
+\end{lstlisting}
+
+\begin{itemize}
+\item \textbf{Sequential}: in each round all pairs propose an exchange, from the first to the last.
+\item \textbf{Even-odd} (\textit{deterministic even-odd}): pairs (0,1), (2,3), $\dots$ propose in one round and pairs (1,2), (3,4), $\dots$ in the next. \end{itemize}
+
+\begin{fonte}
+\textbf{Source.} The even-odd scheme is that of Okabe et al. (2001); Syed et al. (2019) show that, applied deterministically, it makes PT non-reversible, and analyse the gain in round trips.
+\end{fonte}
+
+Two diagnostics come with any run:
+
+\begin{itemize}
+\item \code{getRoundTrips()}: number of replicas that went from the first temperature to the last and back. It is what carries a solution found at a high temperature down to the low ones.
+\item \code{getCommunicationBarrier()}: sum of the rejection rates of the exchanges, $\sum_i (1 - \mathrm{rate}_i)$. It measures how hard the temperature range is to cross. \end{itemize}
+
+\begin{fonte}
+\textbf{Source.} The round trip as a measure of the ladder is from Katzgraber et al. (2006); the global communication barrier is defined by Syed et al. (2019).
+\end{fonte}
+
+\begin{lstlisting}[style=saida]
+replicas  scheme       best   round trips   barrier   exchange rates (min..max)
+       6  sequential   7499             1      4.91   0.00..0.03
+      12  sequential   7472             4      9.42   0.01..0.32
+      24  sequential   7438             5     13.11   0.18..0.64
+      48  sequential   7400             4     14.96   0.36..0.81
+      48  even-odd     7393             4     14.88   0.40..0.82
+\end{lstlisting}
+
+With 6 replicas almost every exchange is rejected: the barrier is at its ceiling (replicas $-$ 1). It grows less and less with the number of replicas (13.1 with 24; 15.0 with 48; 16.3 with 96): when it stops growing, more replicas stop helping. On the problems tested the even-odd scheme was not better than the sequential one (\hyperref[s9]{Section 9}), so the default is still that of v1.
+
+\subsection{Results of the run}
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Function} & \cab{Returns} \\
+\midrule
+\code{getEvaluations()} & Number of neighbours evaluated. \\
+\code{getElapsedMs()}, \code{getTimeToBestMs()} & Total time and time to the best solution. \\
+\code{getConvergence()} & Each new best solution: \code{\{timeMs, ptl, value\}} (the convergence curve). \\
+\code{getMoveAcceptanceRates()} & Acceptance rate of the moves, one per temperature. \\
+\code{getSwapAcceptanceRates()} & Acceptance rate of the exchanges, one per adjacent pair. \\
+\code{getReplicas()} & Final solution at each temperature. \\
+\code{getThreadsUsed()} & Threads actually created. \\
+\code{getMoveStatistics()} & \code{\{proposed, accepted\}} of each registered move. \\
+\code{getUpdateRounds()} & Rounds at which the ladder was updated (Section 7). \\
+\code{getRoundTrips()}, \code{getCommunicationBarrier()} & Diagnostics of Section 6.7. \\
+\code{getStopReason()} & Why the run ended (Section 6.3). \\
+\code{getTiming()} & Time of each component (Section 6.9). \\
+\bottomrule
+\end{tabela}
+
+\begin{lstlisting}[style=saida]
+best 7563, found at round 177 of 1000, after 14.1 ms of 74.5 ms
+2000000 evaluations (26.9 million/s) with 10 threads, seed 8
+
+temperature           1.00     1.58     2.48     3.91     6.17     9.72    15.33    24.15    38.07    60.00
+accepted moves       0.002    0.003    0.003    0.003    0.004    0.005    0.009    0.015    0.027    0.051
+final replica         7563     7567     7589     7638     7678     7817     8053     8166     8907    11744
+accepted exchanges        0.201    0.115    0.048    0.207    0.133    0.124    0.038    0.017    0.007
+\end{lstlisting}
+
+\subsection{Time of each component}
+
+After \code{setProfiling(true)}, \code{getTiming()} reports where the time of the run went: the Markov chains (the problem code, \code{neighbor}/\code{evaluate}, plus the acceptance test), the exchange proposals, the temperature updates and the threads waiting for a ready node. These four times are summed over the threads and therefore add up to threads $\times$ (total time $-$ construction). The total time and the time of the initial construction are always measured. The measurement costs two clock reads per node execution, not per move, and is off by default.
+
+\begin{lstlisting}[style=saida]
+long chains (8 replicas, MCL 2000, 8 threads): best 7510 in 62.0 ms
+   chains (problem code)    369.39 thread-ms   74.5%
+   exchanges                  0.25 thread-ms    0.0%
+   temperature updates        0.08 thread-ms    0.0%
+   waiting + scheduling     126.10 thread-ms   25.4%
+
+short chains (8 replicas, MCL 20, 8 threads): best 7466 in 202.3 ms
+   chains (problem code)    369.42 thread-ms   22.8%
+   exchanges                 24.40 thread-ms    1.5%
+   temperature updates        1.20 thread-ms    0.1%
+   waiting + scheduling    1223.38 thread-ms   75.6%
+\end{lstlisting}
+
+Both runs make the same number of evaluations (the time in the chains is the same), but with short chains the threads meet at the exchanges a hundred times more often and spend three quarters of the time waiting for each other: MCL is also a parameter of parallel efficiency. The practical reading is this: if the time is in the chains, what is worth optimizing is the problem code (\code{neighborEval}); if it is in the waiting, increase MCL or use fewer threads.
+
+\subsection{Experiment management}
+
+The typical experiment of a paper (R runs per instance, one file per run and a summary with best, mean, median and standard deviation) is in the optional header \code{Experiment.h}. The user writes only the function that makes \textit{one} run; the API takes care of the loop, the seeds, the files and the statistics.
+
+\begin{lstlisting}[style=cpp]
+#include "include/Experiment.h"
+
+PTExperiment exp("results");              // output folder
+exp.setRuns(30);                          // runs per instance
+exp.setFirstSeed(1);                      // run k uses seed 1 + k
+exp.addInstance("instances/a.txt");       // what the function below receives
+exp.setReference(1234.0);                 // optional: best known value or lower bound
+exp.addInstancesFromFile("list.txt");     // or one line "path [reference]" per instance
+
+exp.run([](const std::string& instance, unsigned long long seed){
+    MyProblem prob(instance);
+    PT<mySolution> algo(1.0, 60.0, 16, 500, 1000, 4, 0, 50);
+    algo.setSeed(seed);
+    mySolution best = algo.start(0, &prob);
+    return ptResult(algo, best);          // PTRunResult: everything the API measured
+});
+\end{lstlisting}
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{File} & \cab{Content} \\
+\midrule
+\code{<instance>/run\_<k>.txt} & One run: seed, value, times, rounds, evaluations, stop reason, final ladder, acceptance rates, convergence curve and, if the user fills \code{PTRunResult::solution}, the solution. \\
+\code{runs.csv} & One line per run. \\
+\code{summary.csv} & One line per instance: runs, best, mean, median, standard deviation (sample), worst, mean time, mean time to the best, evaluations and, when there is a reference, the percentage gaps and the number of runs that reached it. \\
+\code{summary.txt} & The same table, aligned, to read in the terminal. \\
+\code{summary.tex} & The same table in \LaTeX{} (\code{booktabs}). \\
+\code{<instance>/\allowbreak{}convergence.csv} & Convergence of the instance over its runs, by round: at each point of a grid (100 points, closer together at the start; \code{setCurvePoints}), the best, median, mean and worst of the values the runs had up to that point. \\
+\code{<instance>/\allowbreak{}convergence\_time.csv} & The same by time, in seconds. \\
+\code{<instance>/\allowbreak{}time\_to\_target.csv} & Instances with a reference: the time each run took to reach it, in increasing order, with the empirical probability $(i - 0.5)/R$ of having reached it already. \\
+\code{figures.gp}, \code{figures.tex} & Scripts that draw the three previous files, with gnuplot or with \LaTeX{} and pgfplots. \\
+\bottomrule
+\end{tabela}
+
+Output of \code{exampleExperiment} (three instances, ten runs each; the columns of the worst value and of the time to the best solution were left out here). On the first instance the reference is a target value, not the best known one; six of the ten runs reached it.
+
+\begin{lstlisting}[style=saida]
+instance  runs       best       mean     median       sd  time(s)  gap best%  gap mean%  hits
+tsp60       10    5976.00    6020.30    6017.50    36.35     0.01      -0.73       0.00     6
+tsp100      10    7435.00    7601.50    7618.50    91.81     0.01       1.16       3.42     0
+tsp150      10    9708.00    9837.80    9824.00    82.13     0.01          -          -     -
+
+tsp100/convergence.csv:
+   round,runs,best,median,mean,worst
+   0,10,31731,33165,33219.2,34412
+   1,10,23830,26341,26201.9,27360
+tsp60/time_to_target.csv:
+   seconds,probability,run
+   0.001684818,0.05,9
+   0.002932627,0.15,3
+tsp60: 6 of 10 executions reached 6020, in 0.0048 s on average
+\end{lstlisting}
+
+\textbf{Curves and time to target.} The three files per instance are plain CSV, made to be plotted, and the folder receives two scripts that plot them: \code{figures.gp} (\code{gnuplot figures.gp} writes \code{convergence.pdf} and \code{time\_to\_target.pdf} in each instance) and \code{figures.tex} (\code{lualatex figures.tex} writes \code{figures.pdf}, one figure per page, with pgfplots; each \code{tikzpicture} can be copied into a paper). The API does not run them. The convergence figure shows the median, the mean and the band between the best and the worst run, with the rounds on a logarithmic scale. The curves come from each run's list of new best solutions (\code{getConvergence}), so the first points may change slightly between two runs with the same seed: the order in which the replicas record the first solutions depends on the threads. The file \code{time\_to\_target.csv} holds the data of the time-to-target plot of Aiex, Resende and Ribeiro (2007); with the reference used as the target, \code{summary.csv} also gives how many runs reached it and the mean time they took.
+
+\textbf{Columns of \code{runs.csv}.} The default is \code{instance}, \code{run}, \code{seed}, \code{value}, \code{seconds}, \code{seconds\_to\_best}, \code{rounds} (the PTL at which the run ended), \code{best\_round}, \code{evaluations}, \code{threads}, \code{stop} and \code{round\_trips}. The list can be changed: \code{addCsvColumns} adds columns and \code{setCsvColumns} replaces the whole list, in the given order. Besides the default ones, the API can fill in \code{path}, \code{evaluations\_per\_second}, \code{improvements}, \code{replicas}, \code{temp\_first}, \code{temp\_last}, \code{temperatures}, \code{temperatures\_initial}, \code{moves\_proposed}, \code{moves\_accepted}, \code{moves\_rate} (one value per registered move), \code{seconds\_to\_reference}, \code{swap\_rate\_mean}, \code{swap\_rate\_min}, \code{swap\_rate\_max}, \code{barrier}, \code{swap\_rates}, \code{move\_rates}, \code{construction\_seconds}, \code{chains\_ms}, \code{exchanges\_ms}, \code{updates\_ms}, \code{waiting\_ms}, \code{reference}, \code{gap\_percent} and \code{solution} (the list is in \code{PTExperiment::csvColumnNames()}). The user's own values go in with \code{r.add("name", value)} inside the run function: each name becomes one more column and is stored in the run's file, so it is not lost on a resume.
+
+\begin{lstlisting}[style=cpp]
+exp.setCsvColumns({"instance", "seed", "value", "rounds", "stop", "barrier", "gap_percent"});
+
+// inside the run function:
+PTRunResult r = ptResult(algo, best);
+r.add("tool_switches", best.switches);           // a measure of the problem
+return r;
+\end{lstlisting}
+
+An interrupted experiment continues where it stopped: the runs whose file exists are read, not repeated (\code{setResume(false)} redoes everything). The summaries are rewritten at the end of each instance, and \code{getSummary()} and \code{getRuns(i)} give the same numbers to the program. The runs are made one after the other, because each one already uses all the threads it is given.
+
+\textbf{Several machines.} \code{setShard(index, parts)} splits the experiment: the process only makes the runs of its part, so the same program can be started on several machines, writing to the same folder or to folders merged later. \code{report()} runs nothing: it reads the runs in the folder and writes all the reports (it also serves to rebuild \code{runs.csv} with other columns).
+
+\begin{lstlisting}[style=cpp]
+exp.setShard(atoi(argv[1]), 4);   // this process: part argv[1] of 4
+exp.run(oneRun);
+// later, once, in the folder with all the files:
+exp.report();
+\end{lstlisting}
+
+\subsection{Comparison of configurations and statistical tests}
+
+Each configuration is an experiment over the same instances. The optional header \code{Comparison.h} puts them side by side with the tests usually asked for in a paper. The first configuration added is the \textit{control}; the others are compared with it.
+
+\begin{lstlisting}[style=cpp]
+#include "include/Comparison.h"
+
+PTExperiment fixed("res/fixed"), type1("res/type1");   // run() or report() on each
+PTComparison cmp;
+cmp.add("fixed", fixed);          // control
+cmp.add("type1", type1);
+cmp.setAlpha(0.05);               // level of the marks +, -, = (default)
+cmp.write("res");                 // comparison.txt, .csv, _total.csv and .tex
+std::cout << cmp.table();
+\end{lstlisting}
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Level} & \cab{Test} & \cab{Result} \\
+\midrule
+Each instance & Mann-Whitney U on the values of the runs of the two configurations & $p$-value and a mark: \code{+} better than the control, \code{-} worse, \code{=} no significant difference. \\
+All instances & Wilcoxon signed-rank on the means of the instances (paired by instance) & $p$-value of each configuration against the control; with more than one comparison, also corrected by Holm's method. \\
+Three or more configurations & Friedman on the ranks of the means in each instance & Mean rank of each configuration and one $p$-value. \\
+\bottomrule
+\end{tabela}
+
+The table also gives, per configuration, the mean gap (with respect to the reference of the instances, if all have one; otherwise, to the best mean of the instance), the number of instances in which it has the best mean, and the count of \code{+}, \code{=} and \code{-}. All tests are two-sided and use ranks, so they do not assume normal values. The $p$-values are exact for small samples (Mann-Whitney up to 60 values in total, signed-rank up to 50 instances, with ties) and use the normal approximation above that; Friedman uses the chi-squared approximation. The tests are also standalone functions: \code{ptstat::mannWhitney}, \code{ptstat::wilcoxonSignedRank}, \code{ptstat::friedman} and \code{ptstat::holm}.
+
+Output of \code{exampleComparison}: six TSP instances, ten runs, 12 replicas with a fixed ladder (control), 12 replicas with type 1, and 4 replicas with a fixed ladder.
+
+\begin{lstlisting}[style=saida]
+instance       fixed      rate23         p    four_replicas         p
+tsp50        5189.00     5189.00    1.0000 =        5298.30    0.0108 -
+tsp70        6302.10     6311.00    0.6955 =        6453.20   <0.0001 -
+tsp90        7130.10     7170.60    0.0785 =        7297.50   <0.0001 -
+tsp110       7973.90     8025.30    0.3246 =        8136.40    0.0068 -
+tsp130       9008.50     9005.00    0.8113 =        9172.50    0.0052 -
+tsp150       9837.80     9778.60    0.1596 =        9910.70    0.3423 =
+
+configuration    mean rank     gap %  best mean      +    =    -         p      Holm
+fixed                 1.42      0.11          4                    control
+rate23                1.58      0.23          3      0    6    0    0.8125    0.8125
+four_replicas         3.00      2.02          0      0    1    5    0.0312    0.0625
+
+Friedman test (the configurations have the same mean rank): p = 0.0087
+\end{lstlisting}
+
+The reading is the expected one: type 1 cannot be told apart from the fixed ladder on any instance, and four replicas are worse on five of the six. The example also shows a limit of the method: with six instances, the smallest possible $p$-value of the signed-rank test is $2/2^6 = 0.031$, which Holm's correction for two comparisons takes to 0.0625; with fewer than six instances this test cannot reach 0.05, whatever the result.
+
+\begin{fonte}
+\textbf{Source.} Tests of Mann and Whitney (1947), Wilcoxon (1945) and Friedman (1937), and Holm's correction (1979). The methodology (signed ranks over the data sets, Friedman and mean ranks for several algorithms, instead of parametric tests) is the one recommended by Demšar (2006). The implementation is our own and was checked against SciPy and against the enumeration of all cases in small samples (differences below $10^{-14}$).
+\end{fonte}
+
+\subsection{Command line and tuning with irace}
+
+The optional header \code{Options.h} reads all PT parameters from the command line, in the form \code{-{}-NAME value}, with the names of the v1 examples (\code{-{}-TEMP\_INIT}, \code{-{}-TEMP\_FIM}, \code{-{}-N\_REPLICAS}, \code{-{}-MCL}, \code{-{}-PTL}, \code{-{}-TEMP\_DIST}, \code{-{}-TYPE\_UPDATE}, \code{-{}-TEMP\_UPDATE}, \code{-{}-THREAD\_USED}) and those of v2 (\code{-{}-UPDATE\_COUNT}, \code{-{}-SEED}, \code{-{}-TIME\_LIMIT}, \code{-{}-TARGET}, \code{-{}-STAGNATION\_ROUNDS}, \code{-{}-STAGNATION\_TIME}, \code{-{}-SWAP\_SCHEME}, \code{-{}-CALIBRATE}, among others). The options the API does not know are kept for the problem, so that the problem's parameters are tuned the same way.
+
+\begin{lstlisting}[style=cpp]
+#include "include/Options.h"
+
+int main(int argc, char* argv[]){
+    PTOptions opt(argc, argv);                        // opt.instance = first argument
+    MyProblem prob(opt.instance, opt.get("--ALPHA", 0.5));
+    mySolution best = opt.run<mySolution>(&prob);     // builds the PT, calibrates if asked, runs
+    if(!opt.printForTuner()) std::cout << best.evalSol << "\n";
+}
+\end{lstlisting}
+
+With \code{-{}-IRACE 1} the program prints only the cost of the run, which is what irace (López-Ibáñez et al., 2016) reads; \code{-{}-IRACE 2} prints cost and time. The option \code{-{}-IRACE\_COST} defines what is minimized, which allows tuning by the objective function, by the running time or by both:
+
+\begin{tabela}{l>{\raggedright\arraybackslash}X}
+\toprule
+\cab{\code{-{}-IRACE\_COST}} & \cab{Cost reported to irace} \\
+\midrule
+\code{value} (default) & The value of the objective function at the end of the run. All configurations get the same \code{-{}-TIME\_LIMIT}; quality is compared under the same time. \\
+\code{time} & The seconds until \code{-{}-TARGET} is reached. A run that does not reach the target within the limit pays \code{-{}-IRACE\_PENALTY} (default 10) times the limit. \\
+\code{value+time} & value $+\ w\ \times$ seconds, with $w$ given by \code{-{}-IRACE\_TIME\_WEIGHT}: a price per second, for runs that stop on their own (stagnation or PTL). \\
+\bottomrule
+\end{tabela}
+
+The folder \code{irace/} holds a complete scenario for the SSP example: \code{parameters.txt} (the parameters and their ranges), \code{scenario.txt}, \code{target-runner} (the script irace calls, where the budget of each run is set) and \code{ptSSP.cpp} (the program, in which only two lines depend on the problem). \code{make check} calls the \code{target-runner} once, as irace does, and \code{make tune} runs irace. The scenario was run end to end with irace 4.5.1: 300 runs of 1 s on the ten SSP instances, in 165 s, with this result:
+
+\begin{lstlisting}[style=saida]
+# Best configurations as commandlines (listed from best to worst according to the sum of ranks):
+25 --TEMP_INIT 0.312 --TEMP_FIM 2.828 --N_REPLICAS 7 --MCL 101 --TEMP_DIST 4 --TYPE_UPDATE 5 --TEMP_UPDATE 0 --SWAP_SCHEME 0
+16 --TEMP_INIT 0.155 --TEMP_FIM 1.062 --N_REPLICAS 12 --MCL 1150 --TEMP_DIST 3 --TYPE_UPDATE 5 --TEMP_UPDATE 50 --SWAP_SCHEME 1
+26 --TEMP_INIT 0.168 --TEMP_FIM 1.033 --N_REPLICAS 22 --MCL 122 --TEMP_DIST 4 --TYPE_UPDATE 1 --TEMP_UPDATE 20 --SWAP_SCHEME 1
+\end{lstlisting}
+
+That budget served to validate the integration, not to recommend parameters: 300 runs are few for eight parameters.
+
+\section{Dynamic temperature update: the seven types}\label{s7}
+
+The seventh argument of the constructor chooses the rule and the eighth the interval $\upsilon$ (exchange proposals between two updates). v1 had types 0 to 3; v2 keeps the four and adds three.
+
+\begin{tabela}{r>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}Xll}
+\toprule
+\cab{Type} & \cab{Rule} & \cab{Ends of the ladder} & \cab{Reproducible} & \cab{Status} \\
+\midrule
+0 & Fixed temperatures & fixed & yes & v1 \\
+1 & Exchange rate of 23\% & fixed & yes ($\upsilon \ge 2$) & v1, rule revised \\
+2 & Equal exchange rates & fixed & yes & v1, with safeguard \\
+3 & \textit{Feedback-optimized}, as in the thesis & fixed (with 3 or more replicas) & no & v1, unchanged \\
+4 & \textit{Feedback-optimized} by quantiles & fixed & no & new \\
+5 & Stochastic approximation to 23.4\% & first fixed; last $\le$ initial maximum & yes & new \\
+6 & Equal rejection rates & fixed & no & new \\
+\bottomrule
+\end{tabela}
+
+Each pair measures, over the window of $\upsilon$ proposals, its exchange rate and the mean energy of its two replicas ($\bar{E}$). Types 3 and 4 use the flow of labelled replicas; types 5 and 6 use the exchange probability computed at each proposal, rather than the count of acceptances, which is a noisier estimate of the same quantity.
+
+\subsection*{Type 1 — exchange rate of 23\%}
+
+For each pair, with $\Delta \bar{E}$ the difference of the mean energies and $\Delta \beta$ the distance between the temperatures in 1/$T$, the distance that would give 23\% of exchanges is obtained from
+
+\[
+0.23 = \exp(-\Delta\beta^{*}\,\Delta\bar{E}) \quad\Longrightarrow\quad \Delta\beta^{*} = \frac{-\ln 0.23}{\Delta\bar{E}}.
+\]
+
+If the measured rate is between 20\% and 26\%, nothing is done. Outside that band, the pair moves its distance towards $\Delta \beta$* (narrower below 20\%, wider above 26\%), applying half of the correction. The correction is split between the two temperatures of the pair; the first and the last temperature of the ladder never move, and no temperature goes past the midpoint to its neighbour.
+
+\begin{fonte}
+\textbf{Source.} The 23.4\% target is from Atchadé, Roberts and Rosenthal (2011), following Roberts, Gelman and Gilks (1997); the equation $0.23 = e^{\Delta\beta\,\Delta\bar{E}}$ is the thesis's. Anchoring the ends, correcting in both directions, the dead band and the damping are adaptations of this version: the v1 rule only acted below 20\% and only brought temperatures closer, which made the whole ladder drift down.
+\end{fonte}
+
+\subsection*{Type 2 — equal exchange rates}
+
+Temperature $T_{i}$ is placed again between its neighbours so that the probability of exchanging with the one below equals the probability of exchanging with the one above, $P(r_{i-1} \to r_i) = P(r_i \to r_{i+1})$, using the mean energies of the window:
+
+\[
+T_i = \frac{\Delta\bar{E}_{i-1} + \Delta\bar{E}_i}{\dfrac{\Delta\bar{E}_{i-1}}{T_{i-1}} + \dfrac{\Delta\bar{E}_i}{T_{i+1}}}.
+\]
+
+In v2 the new value is only accepted if it lies between the two neighbours. Without that safeguard, with noisy estimates of $\Delta \bar{E}$, the rule produced ladders out of order and out of range (in a test with a range from 1 to 60, temperatures of 0.33 and 65 appeared).
+
+\begin{fonte}
+\textbf{Source.} Hukushima (1999), as implemented in the thesis. The order safeguard is from this version.
+\end{fonte}
+
+\subsection*{Type 3 — \textit{feedback-optimized}, as in the thesis}
+
+Each temperature records the fraction $f(T)$ of the labelled replicas that visited it coming from the first temperature (``going up''). The method seeks the ladder that maximizes round trips, making the density of temperatures proportional to
+
+\[
+\eta(T) \propto \sqrt{\frac{\mathrm{d}f/\mathrm{d}T}{\Delta T}}.
+\]
+
+The thesis's implementation walks the ladder from the first to the last temperature, setting each temperature from the previous one with the normalization constant computed by the pair of the first temperature. It was kept exactly as it was; the only change is that the values read by other pairs became atomic variables.
+
+\begin{fonte}
+\textbf{Source.} Katzgraber, Trebst, Huse and Troyer (2006), in the form described in the thesis.
+\end{fonte}
+
+\subsection*{Type 4 — \textit{feedback-optimized} by quantiles}
+
+It uses the same density as type 3, but recomputes the whole ladder at once, with the ends fixed. The integral of the density over each interval [$T_{k}$, $T_{k+1}$] is
+
+\[
+w_k = \sqrt{\,|f_k - f_{k+1}|\,},
+\]
+
+and the new temperatures are the points that split the cumulative sum of the $w_{k}$ into $M-1$ equal parts, with linear interpolation in $T$ within each interval. The update only happens when all temperatures have flow data, and applies half of the step (the new temperature is the mean of the current one and the computed one), which keeps the ladder ordered.
+
+\begin{fonte}
+\textbf{Source.} The optimal density is that of Katzgraber et al. (2006). The quantile formulation with fixed ends and half step is from this version.
+\end{fonte}
+
+\subsection*{Type 5 — stochastic approximation}
+
+The ladder is parameterized by the ratios between neighbouring temperatures:
+
+\[
+T_{i+1} = T_i \exp\bigl(\exp(\rho_i)\bigr).
+\]
+
+At each update, pair $i$ corrects its parameter with a decreasing step, where $\bar{p}_{i}$ is the mean of the pair's exchange probabilities over the window and $n$ counts the updates already made:
+
+\[
+\rho_i \leftarrow \rho_i + (n+1)^{-0.6}\,(\bar{p}_i - 0.234).
+\]
+
+If the pair exchanges more than 23.4\%, $\rho$ grows and the temperatures move apart; if it exchanges less, they move closer. Because the step decreases, the ladder converges instead of oscillating. The first temperature is fixed and all the others follow from the $\rho$; the double exponential guarantees $T_{i+1}$ > $T_{i}$. The initial $\rho$ come from the initial ladder, which therefore must be increasing (distributions 1, 3 and 4).
+
+Each pair only writes its hotter temperature, after the previous pair has run; that is why this is the only one of the new types that is reproducible with a seed.
+
+\begin{fonte}
+\textbf{Source.} Miasojedow, Moulines and Vihola (2013): the parameterization, the Robbins–Monro rule and the 23.4\% target are from the paper, which also proves the convergence of the adaptation. Two choices are from this version: the step exponent 0.6 (the paper requires an exponent between 0.5 and 1) and the bound of the last temperature at the maximum of the initial ladder, without which it shoots up in problems with spare replicas. The paper also adapts the proposal distribution of the moves, which was not implemented, because it depends on the problem.
+\end{fonte}
+
+\subsection*{Type 6 — equal rejection rates}
+
+Let $r_i = 1 - \bar{p}_i$ be the mean rejection of pair $i$ over the window. The cumulative sum
+
+\[
+\Lambda_k = r_0 + r_1 + \dots + r_{k-1}
+\]
+
+is treated as a function of $\beta = 1/T$, with linear interpolation between the temperatures. The new temperatures are the points at which this function equals $k/(M-1)$ of the total: each pair then rejects the same fraction of the exchanges. The ends stay fixed and half of the step is applied, in $\beta$. The update is made by the pair of the first temperature for the whole ladder.
+
+\begin{fonte}
+\textbf{Source.} Syed, Bouchard-Côté, Deligiannidis and Doucet (2019): the optimal ladder is the one that equalizes the rejections, and the tuning procedure is the equalization of the cumulative communication barrier. The paper uses monotone interpolation and rebuilds the ladder between tuning rounds; linear interpolation in 1/$T$, the half step and the update during the run itself are simplifications of this version.
+\end{fonte}
+
+\subsection*{Effect of each rule on a bad ladder}
+
+The example \code{exampleTempUpdate} starts from a linear ladder from 1 to 60 with 10 replicas (almost no exchanges at the cold end) and prints what each rule does (100-city TSP, 2000 rounds, $\upsilon = 20$). The rates are those of the whole run, including the rounds before the ladder settled.
+
+\begin{lstlisting}[style=saida]
+initial            1.00   7.56  14.11  20.67  27.22  33.78  40.33  46.89  53.44  60.00
+type 0  exchanges  0.011  0.022  0.068  0.158  0.178  0.214  0.336  0.306  0.376
+
+type 1  final      1.00   1.23   2.03   3.64   6.38   9.84  15.09  24.62  43.66  60.00
+        exchanges  0.241  0.242  0.247  0.222  0.194  0.113  0.054  0.035  0.036
+type 2  final      1.00   1.30   1.99   2.59  11.24  14.90  25.28  34.72  41.17  60.00
+        exchanges  0.095  0.068  0.107  0.146  0.194  0.239  0.258  0.313  0.297
+type 3  final      1.00   2.67  17.23  21.88  23.73  27.17  27.17  40.34  40.34  60.00
+        exchanges  0.006  0.008  0.214  0.677  0.416  0.909  0.103  0.902  0.040
+type 4  final      1.00  17.59  23.96  30.62  37.89  43.10  46.89  50.60  54.88  60.00
+        exchanges  0.007  0.154  0.200  0.242  0.420  0.571  0.600  0.514  0.512
+type 5  final      1.00   1.16   1.46   1.91   2.34   3.21   5.32   6.93   9.89  25.43
+        exchanges  0.013  0.146  0.232  0.182  0.211  0.284  0.198  0.161  0.200
+type 6  final      1.00   1.15   1.94   3.99   7.92  13.22  21.62  31.91  45.60  60.00
+        exchanges  0.052  0.084  0.099  0.078  0.055  0.085  0.071  0.080  0.064
+\end{lstlisting}
+
+Reading: type 6 equalizes the rates (5\% to 10\%) while keeping both ends, and shows that 10 replicas are too few to go from 1 to 60 with good exchanges; type 5 aims at 23\% and, to get there, shrinks the ladder (it ends at 25.4); type 1 reaches 23\% on the cold side and leaves the deviation on the hot side; type 4, which optimizes the flow and not the rate, concentrates the temperatures on the hot side on this instance.
+
+\subsection*{When the temperatures are updated}
+
+There are three ways, chosen by the eighth argument of the constructor and by \code{setUpdateCount}. The function \code{getUpdateRounds()} returns the rounds at which the ladder was updated in the last run.
+
+\textbf{Fixed interval} (eighth argument greater than zero). It is the number of exchange proposals of each pair between two updates. With the default (sequential) exchange scheme every pair proposes once per round, so an interval of 10 is an update every 10 rounds (PTL); with the even-odd scheme every pair proposes every other round, and the same interval becomes every 20 rounds. There is no exchange after the last round: with PTL 100 and interval 10 the updates happen at rounds 10, 20, \dots, 90.
+
+\textbf{Automatic interval.} The eighth argument of the constructor is the number of exchange proposals between two updates. With \code{PT\_UPDATE\_AUTO} (the value 0) the API chooses: the first update happens after 10 proposals and each interval is twice the previous one (10, 20, 40, \dots). The ladder is corrected many times at the start, when it is far from a good one, and later with statistics from longer windows; and there is one parameter less to tune. \code{setAutoUpdate(first, factor)} changes both numbers. It applies to the six types and keeps types 1, 2 and 5 reproducible. In v1 the value 0 caused a division by zero, so no existing code changes behaviour. The automatic interval does not depend on the PTL: the number of updates grows with its logarithm (6 with PTL 1000, 13 with PTL 100000).
+
+\begin{fonte}
+\textbf{Source.} The tuning rounds of doubling length are those of the tuning procedure of Syed et al. (2019). Applying them to the API's six rules is from this version. The measured result is in \hyperref[s9]{Section 9.5}: equivalent to the fixed interval, with no gain in quality.
+\end{fonte}
+
+\textbf{A number of updates spread over the PTL.} With \code{setUpdateCount(k)} the ladder is updated $k$ times, evenly over the PTL of the constructor, at rounds $\lfloor j\,\mathrm{PTL}/(k+1)\rfloor$, $j = 1, \dots, k$: with $k = 1$ and PTL 100, once, at round 50; with $k = 3$, at rounds 25, 50 and 75. The function replaces the eighth argument, counts rounds (so the result is the same with both exchange schemes, and a resumed run keeps the rounds of the whole PTL) and makes at most one update per round. If the run stops earlier (time, target, stagnation), the later updates do not happen. \code{setUpdateCount(0)} goes back to the eighth argument; on the command line, \code{-{}-UPDATE\_COUNT k}. It keeps types 1, 2 and 5 reproducible.
+
+\begin{lstlisting}[style=cpp]
+PT<S> pt(1.0f, 60.0f, 16, 500, 1000, 4, 5, 50);
+pt.setUpdateCount(5);          // updates at rounds 166, 333, 500, 666 and 833
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida]
+rounds of the updates (PTL 2000):
+   fixed 250, sequential exchanges  250 500 750 1000 1250 1500 1750   (7 updates)
+   fixed 250, even-odd exchanges    499 999 1499 1999   (4 updates)
+   automatic                        10 30 70 150 310 630 1270   (7 updates)
+   setUpdateCount(3), either scheme 500 1000 1500   (3 updates)
+\end{lstlisting}
+
+\begin{fonte}
+\textbf{Source.} A feature of this version. The measured result is in \hyperref[s9]{Section 9.6}: equivalent to the other ways, with no gain in quality.
+\end{fonte}
+
+\section{Automatic calibration of the temperatures}\label{s8}
+
+The two functions of this section choose temperatures before the run, from measurements made on the problem itself. They are called between the construction of the object and \code{start()}, and use the seed from \code{setSeed()}.
+
+\subsection{\code{calibrateTemperatures}: first and last temperature}
+
+\begin{lstlisting}[style=cpp]
+std::pair<double,double> t = algo.calibrateTemperatures(&prob);                // defaults
+std::pair<double,double> t = algo.calibrateTemperatures(&prob, 20000, 0.10, 0.0003);
+//                                             (problem, samples, acceptHot, acceptCold)
+\end{lstlisting}
+
+How it works:
+
+\begin{enumerate}
+\item From a constructed solution, it makes a descent of \code{samples} moves (default 5000), accepting only those that do not worsen the cost.
+\item It stores the cost increases $\delta$ > 0 of the moves rejected in the second half of the descent, when the solution is already close to a local optimum. These are the moves a cold replica actually meets.
+\item It defines $A(T)$ as the mean of $\exp(-\delta/T)$ over this sample: the fraction of the worsening moves that a replica at temperature $T$ would accept.
+\item It solves, by bisection in log $T$, $A(T_{\mathrm{min}}) = {}$\code{acceptCold} (default 0.001) and $A(T_{\mathrm{max}}) = {}$\code{acceptHot} (default 0.02), and rebuilds the ladder with the distribution and the number of replicas of the constructor. \end{enumerate}
+
+The cost is \code{samples} evaluations, not counted in \code{getEvaluations()}. For a 23\% target on the move acceptance of the hottest replica, use \code{calibrateTemperatures(\allowbreak{}\&prob, 5000, 0.23)}.
+
+\begin{fonte}
+\textbf{Source.} A procedure of this version. The idea of obtaining the temperature that produces a desired acceptance rate from a sample of worsening moves is the same one used for the initial temperature of simulated annealing (Ben-Ameur, 2004); sampling in the second half of a descent and the default targets were chosen here, by experiment on the TSP, SSP and IPMTC problems.
+\end{fonte}
+
+\begin{lstlisting}[style=saida]
+defaults                       Tmin   2.706  Tmax   41.214   best 7467
+acceptHot 0.10, cold 0.0003    Tmin   1.847  Tmax  239.485   best 7503
+acceptHot 0.23                 Tmin   2.706  Tmax  427.225   best 7424
+by hand                        Tmin   1.000  Tmax   60.000   best 7485
+\end{lstlisting}
+
+These lines are one run of each option; the comparison with 20 seeds is in \hyperref[s9]{Section 9}.
+
+\subsection{\code{calibrateLadder}: ladder for an exchange rate}
+
+\begin{lstlisting}[style=cpp]
+std::vector<double> ladder = algo.calibrateLadder(&prob);                       // 23%
+std::vector<double> ladder = algo.calibrateLadder(&prob, 0, 0.23, 1000, 30, 2.0);
+//                               (problem, threads, rate, rounds, iterations, Tmin)
+\end{lstlisting}
+
+It keeps the first temperature and searches for all the others with pilot runs of the PT itself. The ladder is written as $T_{i+1} = T_i\,e^{e^{\rho_i}}$ and the pilots use the stochastic approximation of type 5 with the requested rate as the target:
+
+\begin{enumerate}
+\item Every 10 exchange proposals, each pair corrects its $\rho_i$ by $\gamma_n(\bar{p}_i - \mathit{target})$, where $\bar{p}_i$ is the pair's mean exchange probability since the previous correction and $\gamma_n = (n+1)^{-0.6}$: the distance grows if the pair exchanges above the target and shrinks if it exchanges below.
+\item \code{iterations} pilots (default 10) of \code{rounds} rounds (default 200) are run, each continuing from the replicas and the ladder of the previous one; the step $\gamma_n$ keeps decreasing from one pilot to the next.
+\item The returned ladder uses the mean of the $\rho_i$ over the second half of the pilots, which filters the noise of the measurement. \end{enumerate}
+
+The last temperature is a result: it is where the number of replicas gets to with that rate. If there are more replicas than the rate calls for, the ladder stops at the temperature that already accepts 90\% of the moves (a random walk, above which higher temperatures add nothing) and the remaining replicas stay close to it. Without that limit the ladder grew out of control on the SSP and IPMTC problems (maximum temperature of $10^{65}$). The pilots cost iterations $\times$ rounds $\times$ replicas $\times$ MCL evaluations and ignore the object's stop criteria, callback and checkpoint.
+
+The two calibrations combine: \code{calibrateTemperatures} sets the first temperature and \code{calibrateLadder} the others.
+
+\begin{fonte}
+\textbf{Source.} The correction rule is the stochastic approximation of Miasojedow, Moulines and Vihola (2013), the same as type 5; the default 23\% target comes from Atchadé, Roberts and Rosenthal (2011). The use in pilots separate from the run, the mean of the $\rho_i$ over the second half and the 90\% acceptance limit are from this version.
+\end{fonte}
+
+\begin{lstlisting}[style=saida]
+geometric ladder from 1 to 60: best 7592, round trips 1, mean exchange rate 0.11
+   exchange rate    0.064   0.127   0.175   0.228   0.186   0.115   0.051   0.021   0.003
+calibrateLadder, 23%: best 7597, round trips 3, mean exchange rate 0.20
+   ladder            1.00    1.18    1.36    1.98    2.67    4.64    6.73    9.59   11.22   15.13
+   exchange rate    0.023   0.165   0.054   0.088   0.157   0.289   0.276   0.555   0.161
+calibrateLadder, 23%, 10 pilot runs of 200 rounds, from T = 20: best 7621, round trips 10, mean exchange rate 0.24
+   ladder           20.00   24.47   30.33   36.23   43.07   50.03   58.08   67.41   77.55   90.62
+   exchange rate    0.286   0.179   0.207   0.273   0.288   0.262   0.229   0.265   0.198
+   largest deviation of a pair from 23%: 0.058
+\end{lstlisting}
+
+\begin{nota}
+\textbf{Measured accuracy} (100-city TSP, 10 replicas, 10 seeds, 23\% target, rates measured in a run of 5000 rounds after the calibration). From $T = 20$, where the replicas keep moving, the mean deviation of a pair from the target was 0.025 with the default pilots and 0.021 with 30 pilots of 1000 rounds; with a fixed ladder the rate of a pair already varies by 0.02 between seeds, so the result is close to what the measurement allows. The previous rule of this function (a full correction at each pilot, by the factor $\sqrt{\ln(\mathit{target})/\ln(\mathit{rate})}$) gave 0.052 under the same conditions. From $T = 1$ the coldest replicas get stuck in local optima: the rate of a pair comes to depend on the two solutions it holds and varies by 0.10 between seeds with the same ladder, and no ladder meets the target in every run (mean deviation of 0.09; this is the case of the second output above). See \hyperref[s11]{Section 11}.
+\end{nota}
+
+\section{Measured results}\label{s9}
+
+All values are the mean of the best solution over 20 seeds (lower is better), with the standard deviation in parentheses when it was recorded. Differences smaller than one standard deviation should not be read as a gain or a loss.
+
+\subsection{Update types on the TSP}
+
+Random Euclidean TSP, 16 replicas, geometric ladder from 1 to 60, PTL 1000; MCL 200 for 100 cities and 500 for 200 cities. The standard deviations were between 26 and 99.
+
+\begin{tabela}{r>{\raggedright\arraybackslash}Xrr}
+\toprule
+\cab{Type} & \cab{Rule} & \cab{TSP 100} & \cab{TSP 200} \\
+\midrule
+0 & fixed & 7480.9 & 11134.7 \\
+1 & 23\% & 7469.9 & 11119.5 \\
+2 & equal rates & 7504.2 & 11128.0 \\
+3 & \textit{feedback} (thesis) & 7510.8 & 11188.0 \\
+4 & \textit{feedback} (quantiles) & 7460.6 & 11113.8 \\
+5 & stochastic approximation & 7478.1 & 11078.6 \\
+6 & equal rejection & 7478.9 & 11128.5 \\
+\bottomrule
+\end{tabela}
+
+Almost everything is within the noise. The only result that stands out is type 5 on the 200-city TSP (11078.6 with a deviation of 46, against 11134.7 for the fixed ladder). The order safeguard of type 2 improved its result on TSP 100 from 7562 to 7504.
+
+\subsection{Types 5 and 6 on the v1 examples}
+
+16 replicas, MCL 400, PTL 400, update interval 20; SSP with temperatures from 0.2 to 1.
+
+\begin{tabela}{>{\raggedright\arraybackslash}Xrrr}
+\toprule
+\cab{Problem (instance)} & \cab{Type 0 (fixed)} & \cab{Type 5} & \cab{Type 6} \\
+\midrule
+SSP (F1001) & 251.55 & 252.10 & 251.50 \\
+IPMTC (Large1) & 2189.70 & 2196.20 & 2201.35 \\
+\bottomrule
+\end{tabela}
+
+Neither of them beat the hand-picked fixed ladder on these problems; the differences are within the noise (deviation of 20 to 27 on IPMTC).
+
+\subsection{Calibration}
+
+\begin{tabela}{>{\raggedright\arraybackslash}Xrrr}
+\toprule
+\cab{Problem} & \cab{Temperatures by hand} & \cab{\code{calibrateTemperatures}} & \cab{\code{calibrateLadder}} \\
+\midrule
+TSP 100 & 7480.9 (26.4) & 7456.0 (30.1) & 7457.3 (24.6) \\
+SSP F1001 & 251.55 (1.16) & 251.75 (1.04) & 251.50 \\
+IPMTC Large1 & 2189.7 (27.0) & 2201.3 (28.9) & 2198.9 (27.6) \\
+\bottomrule
+\end{tabela}
+
+Calibration reaches a result equivalent to that of hand-picked temperatures, without requiring knowledge of the problem; it does not beat them significantly. The \code{calibrateLadder} values in this table were measured with the correction rule that preceded the current one and were not repeated; the IPMTC one also predates the 90\% acceptance limit.
+
+\subsection{Exchange scheme}
+
+\begin{tabela}{>{\raggedright\arraybackslash}Xrr}
+\toprule
+\cab{Problem} & \cab{Sequential} & \cab{Even-odd} \\
+\midrule
+TSP 100 & 7480.9 & 7476.9 \\
+TSP 200 & 11134.7 & 11110.6 \\
+SSP F1001 & 251.55 & 251.40 \\
+IPMTC Large1 & 2189.7 & 2192.0 \\
+\bottomrule
+\end{tabela}
+
+There was no significant difference, and the number of round trips was the same or smaller with the even-odd scheme. The gain described by Syed et al. (2019) is for equilibrium sampling with many replicas; in these optimization tests, with few rounds, it did not appear.
+
+\subsection{Automatic update interval}
+
+Same configuration as Section 9.1; the fixed interval is 50 proposals. Standard deviation in parentheses.
+
+\begin{tabela}{rlrrrr}
+\toprule
+\cab{Type} & \cab{Rule} & \cab{TSP 100, fixed} & \cab{TSP 100, automatic} & \cab{TSP 200, fixed} & \cab{TSP 200, automatic} \\
+\midrule
+1 & 23\% & 7470.7 (45) & 7481.8 (30) & 11118.8 (78) & 11109.8 (96) \\
+2 & equal rates & 7506.8 (43) & 7521.5 (59) & 11123.5 (103) & 11176.6 (75) \\
+3 & \textit{feedback} (thesis) & 7519.2 (74) & 7508.8 (47) & 11182.5 (117) & 11178.2 (71) \\
+4 & \textit{feedback} (quantiles) & 7465.3 (47) & 7474.6 (42) & 11120.1 (119) & 11155.6 (130) \\
+5 & stochastic approximation & 7473.8 (40) & 7504.9 (30) & 11084.5 (50) & 11106.1 (114) \\
+6 & equal rejection & 7506.1 (45) & 7499.4 (40) & 11114.1 (74) & 11159.3 (90) \\
+\bottomrule
+\end{tabela}
+
+The automatic interval was equivalent to the fixed one within the noise, with a tendency to be slightly worse (on the mean of the six types, $+8$ with 100 cities and $+24$ with 200); the clearest difference is that of type 5 with 100 cities. It is a convenience, which removes one parameter, and not a means to better solutions; that is why it is not the default. This table was measured with the current version and repeats, for the fixed interval, the measurement of Section 9.1; the small differences between the two (for example, 7506.1 against 7478.9 for type 6) come from the non-reproducible types and give the size of the noise.
+
+\subsection{A number of updates spread over the PTL}
+
+Same configuration as Section 9.1 (PTL 1000), on the six types; mean over the six types, with 20 seeds each. In parentheses, the number of ladder updates in each run. The standard deviations per type were between 30 and 250.
+
+\begin{tabela}{>{\raggedright\arraybackslash}Xrrrr}
+\toprule
+\cab{Problem} & \cab{Fixed 50 (19)} & \cab{Automatic (6)} & \cab{\code{setUpdateCount(5)}} & \cab{\code{setUpdateCount(20)}} \\
+\midrule
+TSP 100 & 7488.4 & 7492.9 & 7481.9 & 7490.6 \\
+TSP 200 & 11129.2 & 11142.0 & 11133.1 & 11127.4 \\
+\bottomrule
+\end{tabela}
+
+The four ways were equivalent within the noise: how often the ladder is updated did not change the quality of the solutions. On the reproducible types (1, 2 and 5), the fixed interval of 50 repeated exactly the values of Section 9.1, which confirms that adding \code{setUpdateCount} did not change the previous behaviour; the running time did not change either (ratio between 0.997 and 1.002 against the previous version, with a fixed ladder and with a dynamic update).
+
+\section{Tests, examples and folder layout}\label{s10}
+
+\begin{lstlisting}[style=saida]
+PTAPI/
+ ├─ include/            API core (headers only)
+ │    PT.h              class PT: configuration, start(), calibrations, checkpoint, results
+ │    Problem.h         problem interface, random generators, moves
+ │    NodeMCMC.h        MC node        NodeSwap.h   SW node        NodeTempUp.h   TU node
+ │    Consumer.h        state of the run (best solution, stop)     Pool.h   threads
+ │    Experiment.h      experiment management (optional)
+ │    Comparison.h      comparison of experiments and statistical tests (optional)
+ │    Options.h         parameters from the command line, for irace (optional)
+ ├─ example/            quickstart.cpp, exampleTSP.cpp and SSP, IPMTC, RCPMS (v1 examples, in v2 style)
+ │   └─ functions/      18 examples, one per group of functions (make run)
+ ├─ instances/          instances of the examples
+ ├─ tests/              unit tests (make test | tsan | asan | all)
+ ├─ irace/              parameter tuning with irace (scenario, target-runner, example)
+ ├─ bench/              time comparison with v1 (make bench | bench-sd)
+ ├─ v1/                 v1 core, kept for the time comparison
+ └─ docs/               manual (Markdown) and report/: this document and the files that build it
+\end{lstlisting}
+
+\subsection*{Tests}
+
+The suite \code{tests/\allowbreak{}test\_\allowbreak{}ptapi.cpp} has 45 tests, on three small problems with different encodings (permutation, binary and continuous). It covers: the four temperature distributions; all stop criteria; reproducibility with a seed for any number of threads; the equivalence of the forms of \code{evaluate}; the six dynamic update types, with fixed and automatic interval and with a number of updates spread over the PTL (including the rounds at which they happen), and the anchoring of the ends; the two calibrations; moves with probabilities; checkpoint and resume, including damaged files; the two exchange schemes; the new stop criteria and the stop reason; per-replica construction, also in parallel; the time per component; the experiment manager, including resuming; the command-line options; the statistics; error handling; and a statistical check that each temperature samples the Boltzmann distribution, under both exchange schemes. It must be run after any change to the core (\code{make test}) and, before a release, also with \code{make tsan} and \code{make asan}.
+
+\subsection*{Examples per function}
+
+In \code{example/\allowbreak{}functions/\allowbreak{}}, \code{make run} builds and runs them all; each program returns 0 only if the behaviour described in its header was confirmed.
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Program} & \cab{Functions} \\
+\midrule
+\code{exampleSeed} & \code{setSeed}, \code{getSeed}, \code{ptapi::rng}, \code{randInt}, \code{rand01} \\
+\code{exampleStop} & \code{setTimeLimit}, \code{setTargetValue}, \code{setPTLStopEnd}, \code{setOnImprove}, \code{requestStop} \\
+\code{exampleEvaluate} & the three forms of \code{evaluate} and \code{neighborEval} \\
+\code{exampleTemperatures} & the four distributions, \code{setTemperatures}, a single replica \\
+\code{exampleInitialSolutions} & \code{setInitialSolutions}, \code{getReplicas} \\
+\code{exampleTempUpdate} & the seven update types \\
+\code{exampleCalibrateTemperatures} & \code{calibrateTemperatures} \\
+\code{exampleCalibrateLadder} & \code{calibrateLadder}, alone and combined \\
+\code{exampleMoves} & \code{setMoveProbabilities}, \code{chooseMove}, \code{getMoveStatistics} \\
+\code{exampleCheckpoint} & \code{setCheckpoint}, \code{loadCheckpoint}, \code{saveCheckpoint} \\
+\code{exampleSwapScheme} & \code{setSwapScheme}, \code{getRoundTrips}, \code{getCommunicationBarrier} \\
+\code{exampleStatistics} & \code{getConvergence}, evaluations, times, acceptance rates \\
+\code{exampleV1Compatibility} & class written for v1, \code{setV1Compatibility} \\
+\code{exampleAutoUpdate} & \code{PT\_UPDATE\_AUTO}, \code{setAutoUpdate}, \code{setUpdateCount}, \code{getUpdateRounds} \\
+\code{exampleTiming} & \code{setProfiling}, \code{getTiming} \\
+\code{exampleExperiment} & \code{PTExperiment}, \code{PTRunResult}, \code{ptResult}, curves, \code{setShard}, \code{report} \\
+\code{exampleComparison} & \code{PTComparison} and the \code{ptstat} tests \\
+\code{exampleOptions} & \code{PTOptions} \\
+\bottomrule
+\end{tabela}
+
+\subsection*{The v1 examples}
+
+The copies of SSP, IPMTC and RCPMS in \code{example/\allowbreak{}} were rewritten in v2 style: \code{ptapi::rng()} instead of a generator per call, \code{double evaluate(\allowbreak{}const S\&)}, without \code{Nup}/\code{Ndown} and without \code{omp.h}, with the move applied to the argument of \code{neighbor()} itself. The main programs gained the options \code{--SEED}, \code{--TIME\_\allowbreak{}LIMIT}, \code{--CALIBRATE 1|2|3} and \code{--SWAP\_\allowbreak{}SCHEME 0|1}, and print the statistics of the run. The original examples, with \code{double evaluate(\allowbreak{}S)}, still compile unchanged.
+
+\section{Known limitations and open points}\label{s11}
+
+\begin{itemize}
+\item \textbf{\code{calibrateLadder} only meets the requested rate where the replicas move.} At temperatures where the replicas get stuck in local optima the exchange rate is not a property of the ladder (it varies by 0.10 between seeds with a fixed ladder, on the TSP from $T = 1$) and rises during the run, as the search freezes. In that case the calibration is right only on average; the options are to start from a higher first temperature or to use a dynamic update during the run.
+\item \textbf{Types 3, 4 and 6 are not reproducible with a seed}, because a pair reads statistics of other pairs that may be running. The result is valid, but two runs with the same seed may differ.
+\item \textbf{Types 1 and 5 require an increasing ladder} (distributions 1, 3 and 4). The combination of distribution 2 (decreasing) with the dynamic updates was not handled.
+\item \textbf{No dynamic rule consistently beat a good fixed ladder} on the problems tested. Their practical value is in not requiring that good ladder to start with.
+\item \textbf{Resuming from a checkpoint is not a bit-for-bit repetition} (Section 6.6).
+\item \textbf{The move probabilities are fixed}; the API measures the use of each move but does not adapt the weights.
+\item \textbf{The automatic update interval and a number of updates spread over the PTL do not improve quality} (Sections 9.5 and 9.6); they are simpler ways of choosing when to update, and that is all.
+\item \textbf{Parallel construction requires thread-safe construction code} and, when initial solutions have the same cost, the best solution of round zero can be any of them.
+\item \textbf{The runs of an experiment are sequential}; the manager does not distribute runs among machines.
+\item \textbf{The irace scenario was validated with a small budget} (300 runs); the parameters it returned are not a recommendation.
+\item \textbf{The SD rows of the benchmark were not repeated} after the changes that followed the first measurement. \end{itemize}
+
+Ideas read and not implemented: adjusting the number of replicas during the run (Łącki and Miasojedow, 2016); two-dimensional PT, with a second ladder over the constraint penalty (Delacour et al., 2025; Sim, Choi and Park, 2026); optimized paths between the reference and the target distribution (Syed et al., 2021); gradient-based optimization of the temperatures (Miyata, Arai and Takabe, 2026).
+
+\section{Origin of each method}\label{s12}
+
+Summary of the attributions made throughout the document. ``Own'' marks a rule or adaptation created in this version, with no publication describing it.
+
+\begin{tabela}{>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+\cab{Feature} & \cab{Source} & \cab{What is specific to v2} \\
+\midrule
+PT and exchange criterion & Geyer (1991); Hukushima and Nemoto (1996) & — \\
+\textit{Dataflow} model (MC, SW, TU) & Thesis of the API's author & Scheduling (single queue, atomic counters, continuation on the thread, two-phase waiting) \\
+Type 1: 23\% & Atchadé, Roberts and Rosenthal (2011); equation of the thesis & Fixed ends, correction in both directions, dead band, damping \\
+Type 2: equal rates & Hukushima (1999) & Order safeguard \\
+Type 3: \textit{feedback} & Katzgraber et al. (2006), as in the thesis & Only the fix of the data race \\
+Type 4: \textit{feedback} by quantiles & Katzgraber et al. (2006) (optimal density) & Global computation by quantiles, fixed ends, half step \\
+Type 5: stochastic approximation & Miasojedow, Moulines and Vihola (2013) & Exponent 0.6 and bound at the initial maximum temperature \\
+Type 6: equal rejection & Syed et al. (2019) & Linear interpolation in 1/$T$, half step, tuning during the run \\
+Even-odd scheme & Okabe et al. (2001); Syed et al. (2019) & — \\
+Round trips & Katzgraber et al. (2006) & — \\
+Communication barrier & Syed et al. (2019) & — \\
+\code{calibrateTemperatures} & Related idea: Ben-Ameur (2004) & Own (sample from the second half of a descent; default targets) \\
+\code{calibrateLadder} & 23\% target: Atchadé, Roberts and Rosenthal (2011) & Correction rule: Miasojedow, Moulines and Vihola (2013). Own: PT pilots, mean over the second half, 90\% limit \\
+Automatic update interval & Syed et al. (2019) (doubling tuning rounds) & Application to the API's six rules \\
+A number of updates spread over the PTL & — & Own \\
+Integration with irace & López-Ibáñez et al. (2016) & Command-line options and the three costs \\
+Comparison of configurations & Mann and Whitney (1947); Wilcoxon (1945); Friedman (1937); Holm (1979); methodology of Demšar (2006) & Exact $p$-values with ties; tables \\
+Time to target & Aiex, Resende and Ribeiro (2007) & Only the data of the plot \\
+Checkpoint, moves with probabilities, stop criteria, seed, statistics, time per component, experiment manager (curves, shards, reports), per-replica construction & — & Engineering features of this version \\
+\bottomrule
+\end{tabela}
+
+\section*{References}\label{s13}\addcontentsline{toc}{section}{References}
+
+\begin{referencias}
+\refitem AIEX, R. M.; RESENDE, M. G. C.; RIBEIRO, C. C. TTT plots: a perl program to create time-to-target plots. \textit{Optimization Letters}, vol. 1, pp. 355–366, 2007.
+
+\refitem ATCHADÉ, Y. F.; ROBERTS, G. O.; ROSENTHAL, J. S. Towards optimal scaling of Metropolis-coupled Markov chain Monte Carlo. \textit{Statistics and Computing}, vol. 21, pp. 555–568, 2011.
+
+\refitem BEN-AMEUR, W. Computing the initial temperature of simulated annealing. \textit{Computational Optimization and Applications}, vol. 29, no. 3, pp. 369–385, 2004.
+
+\refitem DELACOUR, C.; SAJEEB, M. M. H.; HESPANHA, J. P.; CAMSARI, K. Y. Two-dimensional parallel tempering for constrained optimization. arXiv:2506.14781, 2025. \textit{(read; not implemented)}
+
+\refitem DEMŠAR, J. Statistical comparisons of classifiers over multiple data sets. \textit{Journal of Machine Learning Research}, vol. 7, pp. 1–30, 2006.
+
+\refitem FRIEDMAN, M. The use of ranks to avoid the assumption of normality implicit in the analysis of variance. \textit{Journal of the American Statistical Association}, vol. 32, no. 200, pp. 675–701, 1937.
+
+\refitem GEYER, C. J. Markov chain Monte Carlo maximum likelihood. In: \textit{Computing Science and Statistics: Proceedings of the 23rd Symposium on the Interface}. Interface Foundation of North America, 1991.
+
+\refitem HOLM, S. A simple sequentially rejective multiple test procedure. \textit{Scandinavian Journal of Statistics}, vol. 6, no. 2, pp. 65–70, 1979.
+
+\refitem HUKUSHIMA, K. Domain-wall free energy of spin-glass models: numerical method and boundary conditions. \textit{Physical Review E}, vol. 60, pp. 3606–3613, 1999.
+
+\refitem HUKUSHIMA, K.; NEMOTO, K. Exchange Monte Carlo method and application to spin glass simulations. \textit{Journal of the Physical Society of Japan}, vol. 65, no. 6, pp. 1604–1608, 1996.
+
+\refitem LÓPEZ-IBÁÑEZ, M.; DUBOIS-LACOSTE, J.; PÉREZ CÁCERES, L.; BIRATTARI, M.; STÜTZLE, T. The irace package: iterated racing for automatic algorithm configuration. \textit{Operations Research Perspectives}, vol. 3, pp. 43–58, 2016.
+
+\refitem KATZGRABER, H. G.; TREBST, S.; HUSE, D. A.; TROYER, M. Feedback-optimized parallel tempering Monte Carlo. \textit{Journal of Statistical Mechanics: Theory and Experiment}, vol. 2006, no. 03, p. P03018, 2006.
+
+\refitem ŁĄCKI, M. K.; MIASOJEDOW, B. State-dependent swap strategies and automatic reduction of number of temperatures in adaptive parallel tempering algorithm. \textit{Statistics and Computing}, vol. 26, pp. 951–964, 2016. arXiv:1406.3218. \textit{(read; not implemented)}
+
+\refitem MANN, H. B.; WHITNEY, D. R. On a test of whether one of two random variables is stochastically larger than the other. \textit{The Annals of Mathematical Statistics}, vol. 18, no. 1, pp. 50–60, 1947.
+
+\refitem MIASOJEDOW, B.; MOULINES, E.; VIHOLA, M. An adaptive parallel tempering algorithm. \textit{Journal of Computational and Graphical Statistics}, vol. 22, no. 3, pp. 649–664, 2013. arXiv:1205.1076.
+
+\refitem MIYATA, T.; ARAI, S.; TAKABE, S. Refined gradient-based temperature optimization for the replica-exchange Monte-Carlo method. arXiv:2601.13542, 2026. \textit{(read; not implemented)}
+
+\refitem OKABE, T.; KAWATA, M.; OKAMOTO, Y.; MIKAMI, M. Replica-exchange Monte Carlo method for the isobaric–isothermal ensemble. \textit{Chemical Physics Letters}, vol. 335, pp. 435–439, 2001.
+
+\refitem ROBERTS, G. O.; GELMAN, A.; GILKS, W. R. Weak convergence and optimal scaling of random walk Metropolis algorithms. \textit{The Annals of Applied Probability}, vol. 7, no. 1, pp. 110–120, 1997.
+
+\refitem SIM, K.; CHOI, S.; PARK, J. Solving integer linear programming with parallel tempering. arXiv:2605.29366, 2026. \textit{(read; not implemented)}
+
+\refitem SYED, S.; BOUCHARD-CÔTÉ, A.; DELIGIANNIDIS, G.; DOUCET, A. Non-reversible parallel tempering: a scalable highly parallel MCMC scheme. arXiv:1905.02939, 2019. Published in \textit{Journal of the Royal Statistical Society: Series B}, vol. 84, no. 2, pp. 321–350, 2022.
+
+\refitem SYED, S.; ROMANIELLO, V.; CAMPBELL, T.; BOUCHARD-CÔTÉ, A. Parallel tempering on optimized paths. In: \textit{Proceedings of the 38th International Conference on Machine Learning (ICML)}, 2021. arXiv:2102.07720. \textit{(read; not implemented)}
+
+\refitem WILCOXON, F. Individual comparisons by ranking methods. \textit{Biometrics Bulletin}, vol. 1, no. 6, pp. 80–83, 1945.
+
+\refitem Doctoral thesis of the author of PTAPI (Universidade Federal de Ouro Preto), 2024: Chapter 5, parallel implementation for CPU, and the three temperature-tuning methods of v1.
+ \end{referencias}
+
+{\small The journal details of Ben-Ameur (2004), Okabe et al. (2001), Miasojedow et al. (2013), Łącki and Miasojedow (2016), Syed et al. (2021, 2022), López-Ibáñez et al. (2016), Aiex et al. (2007), Demšar (2006), Friedman (1937), Holm (1979), Mann and Whitney (1947) and Wilcoxon (1945) were cited from memory and must be checked before use in a publication; the others come from the thesis's reference list or from the first page of the downloaded files.\par}
+
+\end{document}

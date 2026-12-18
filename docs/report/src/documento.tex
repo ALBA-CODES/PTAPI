@@ -122,7 +122,7 @@ A v2 foi construída sob quatro princípios:
 \item \textbf{A API continua genérica.} O núcleo não conhece o problema; um problema novo só precisa de uma estrutura de solução e de uma classe derivada de \code{Problem<S>}.
 \item \textbf{Compatibilidade de código.} Programas escritos para a v1 compilam sem alteração: o construtor de \code{PT}, \code{start()}, \code{getBestSol()}, \code{getBestPTLSolIndex()}, \code{getPTLEnd()}, \code{setTimeEnd()} e \code{setPTLStopEnd()} não mudaram.
 \item \textbf{Toda alteração é medida.} Tempo (comparação com a v1 no mesmo programa) e qualidade (média de 20 sementes) foram medidos a cada mudança; os números estão na \hyperref[s9]{Seção 9}.
-\item \textbf{Testes unitários permanentes.} A suíte de \code{tests/\allowbreak{}} tem 44 testes e passa em três modos: normal, ThreadSanitizer e AddressSanitizer + UBSan. \end{itemize}
+\item \textbf{Testes unitários permanentes.} A suíte de \code{tests/\allowbreak{}} tem 45 testes e passa em três modos: normal, ThreadSanitizer e AddressSanitizer + UBSan. \end{itemize}
 
 O código da v1 não foi modificado. As medições deste documento foram feitas em uma máquina de 24 núcleos lógicos com g++ 15.2 e \code{-O3}.
 
@@ -158,7 +158,7 @@ PT<S> pt(tempMin, tempMax, replicas, MCL, PTL,
 \code{PTL} & Número de rodadas (cada rodada: MCL movimentos por réplica e as propostas de troca). \\
 \code{distribuicao} & Distribuição inicial das temperaturas: 1 linear, 2 linear inversa, 3 exponencial, 4 progressão geométrica. \\
 \code{tipoDeAtualizacao} & Regra de atualização dinâmica das temperaturas, de 0 a 6 (\hyperref[s7]{Seção 7}). \\
-\code{intervaloDeAtualizacao} & Número de propostas de troca entre duas atualizações das temperaturas. \\
+\code{intervaloDeAtualizacao} & Número de propostas de troca de cada par entre duas atualizações das temperaturas: com o esquema de troca padrão, número de rodadas (\hyperref[s7]{Seção 7}). \\
 \bottomrule
 \end{tabela}
 
@@ -626,6 +626,7 @@ Com 6 réplicas quase toda troca é rejeitada: a barreira está no teto (réplic
 \code{getReplicas()} & Solução final de cada temperatura. \\
 \code{getThreadsUsed()} & Threads efetivamente criadas. \\
 \code{getMoveStatistics()} & \code{\{proposed, accepted\}} de cada movimento registrado. \\
+\code{getUpdateRounds()} & Rodadas em que a escada foi atualizada (Seção 7). \\
 \code{getRoundTrips()}, \code{getCommunicationBarrier()} & Diagnósticos da Seção 6.7. \\
 \code{getStopReason()} & Motivo do término (Seção 6.3). \\
 \code{getTiming()} & Tempo de cada componente (Seção 6.9). \\
@@ -799,7 +800,7 @@ A leitura é a que se espera: o tipo 1 não se distingue da escada fixa em nenhu
 
 \subsection{Linha de comando e calibração com o irace}
 
-O cabeçalho opcional \code{Options.h} lê todos os parâmetros do PT da linha de comando, no formato \code{-{}-NOME valor}, com os nomes dos exemplos da v1 (\code{-{}-TEMP\_INIT}, \code{-{}-TEMP\_FIM}, \code{-{}-N\_REPLICAS}, \code{-{}-MCL}, \code{-{}-PTL}, \code{-{}-TEMP\_DIST}, \code{-{}-TYPE\_UPDATE}, \code{-{}-TEMP\_UPDATE}, \code{-{}-THREAD\_USED}) e os da v2 (\code{-{}-SEED}, \code{-{}-TIME\_LIMIT}, \code{-{}-TARGET}, \code{-{}-STAGNATION\_ROUNDS}, \code{-{}-STAGNATION\_TIME}, \code{-{}-SWAP\_SCHEME}, \code{-{}-CALIBRATE}, entre outros). As opções que a API não conhece ficam guardadas para o problema, de modo que os parâmetros do problema são calibrados do mesmo jeito.
+O cabeçalho opcional \code{Options.h} lê todos os parâmetros do PT da linha de comando, no formato \code{-{}-NOME valor}, com os nomes dos exemplos da v1 (\code{-{}-TEMP\_INIT}, \code{-{}-TEMP\_FIM}, \code{-{}-N\_REPLICAS}, \code{-{}-MCL}, \code{-{}-PTL}, \code{-{}-TEMP\_DIST}, \code{-{}-TYPE\_UPDATE}, \code{-{}-TEMP\_UPDATE}, \code{-{}-THREAD\_USED}) e os da v2 (\code{-{}-UPDATE\_COUNT}, \code{-{}-SEED}, \code{-{}-TIME\_LIMIT}, \code{-{}-TARGET}, \code{-{}-STAGNATION\_ROUNDS}, \code{-{}-STAGNATION\_TIME}, \code{-{}-SWAP\_SCHEME}, \code{-{}-CALIBRATE}, entre outros). As opções que a API não conhece ficam guardadas para o problema, de modo que os parâmetros do problema são calibrados do mesmo jeito.
 
 \begin{lstlisting}[style=cpp]
 #include "include/Options.h"
@@ -971,12 +972,35 @@ tipo 6  final      1.00   1.15   1.94   3.99   7.92  13.22  21.62  31.91  45.60 
 
 Leitura: o tipo 6 iguala as taxas (5\% a 10\%) mantendo os dois extremos, e mostra que 10 réplicas são poucas para ir de 1 a 60 com boas trocas; o tipo 5 busca 23\% e, para isso, encolhe a escada (termina em 25,4); o tipo 1 chega a 23\% no lado frio e deixa o desvio no lado quente; o tipo 4, que otimiza o fluxo e não a taxa, concentra as temperaturas no lado quente nesta instância.
 
-\subsection*{Intervalo automático entre as atualizações}
+\subsection*{Quando as temperaturas são atualizadas}
 
-O oitavo argumento do construtor é o número de propostas de troca entre duas atualizações. Com \code{PT\_UPDATE\_AUTO} (o valor 0) a API escolhe: a primeira atualização ocorre depois de 10 propostas e cada intervalo é o dobro do anterior (10, 20, 40, \dots). A escada é corrigida muitas vezes no começo, quando está longe de uma boa, e depois com estatísticas de janelas mais longas; e há um parâmetro a menos para calibrar. \code{setAutoUpdate(primeiro, fator)} muda os dois números. Vale para os seis tipos e mantém a reprodutibilidade dos tipos 1, 2 e 5. Na v1 o valor 0 causava uma divisão por zero, de modo que nenhum código existente muda de comportamento.
+Há três formas, escolhidas pelo oitavo argumento do construtor e por \code{setUpdateCount}. A função \code{getUpdateRounds()} devolve as rodadas em que a escada foi atualizada na última execução.
+
+\textbf{Intervalo fixo} (oitavo argumento maior que zero). É o número de propostas de troca de cada par entre duas atualizações. No esquema de troca padrão (sequencial) cada par propõe uma vez por rodada, de modo que o intervalo 10 é uma atualização a cada 10 rodadas (PTL); no esquema par-ímpar cada par propõe em rodadas alternadas, e o mesmo intervalo vira a cada 20 rodadas. Não há troca depois da última rodada: com PTL 100 e intervalo 10 as atualizações ocorrem nas rodadas 10, 20, \dots, 90.
+
+\textbf{Intervalo automático.} O oitavo argumento do construtor é o número de propostas de troca entre duas atualizações. Com \code{PT\_UPDATE\_AUTO} (o valor 0) a API escolhe: a primeira atualização ocorre depois de 10 propostas e cada intervalo é o dobro do anterior (10, 20, 40, \dots). A escada é corrigida muitas vezes no começo, quando está longe de uma boa, e depois com estatísticas de janelas mais longas; e há um parâmetro a menos para calibrar. \code{setAutoUpdate(primeiro, fator)} muda os dois números. Vale para os seis tipos e mantém a reprodutibilidade dos tipos 1, 2 e 5. Na v1 o valor 0 causava uma divisão por zero, de modo que nenhum código existente muda de comportamento. O intervalo automático não depende do PTL: o número de atualizações cresce com o seu logaritmo (6 com PTL 1000, 13 com PTL 100000).
 
 \begin{fonte}
 \textbf{Fonte.} As rodadas de ajuste de comprimento dobrado são as do procedimento de ajuste de Syed et al. (2019). Aplicá-las às seis regras da API é desta versão. O resultado medido está na \hyperref[s9]{Seção 9.5}: equivalente ao intervalo fixo, sem ganho de qualidade.
+\end{fonte}
+
+\textbf{Número de atualizações distribuídas no PTL.} Com \code{setUpdateCount(k)} a escada é atualizada $k$ vezes, por igual ao longo do PTL do construtor, nas rodadas $\lfloor j\,\mathrm{PTL}/(k+1)\rfloor$, $j = 1, \dots, k$: com $k = 1$ e PTL 100, uma vez, na rodada 50; com $k = 3$, nas rodadas 25, 50 e 75. A função substitui o oitavo argumento, conta rodadas (por isso o resultado é o mesmo nos dois esquemas de troca, e uma execução retomada mantém as rodadas do PTL inteiro) e faz no máximo uma atualização por rodada. Se a execução parar antes (tempo, alvo, estagnação), as atualizações seguintes não ocorrem. \code{setUpdateCount(0)} volta ao oitavo argumento; na linha de comando, \code{-{}-UPDATE\_COUNT k}. Mantém a reprodutibilidade dos tipos 1, 2 e 5.
+
+\begin{lstlisting}[style=cpp]
+PT<S> pt(1.0f, 60.0f, 16, 500, 1000, 4, 5, 50);
+pt.setUpdateCount(5);          // atualiza nas rodadas 166, 333, 500, 666 e 833
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida]
+rounds of the updates (PTL 2000):
+   fixed 250, sequential exchanges  250 500 750 1000 1250 1500 1750   (7 updates)
+   fixed 250, even-odd exchanges    499 999 1499 1999   (4 updates)
+   automatic                        10 30 70 150 310 630 1270   (7 updates)
+   setUpdateCount(3), either scheme 500 1000 1500   (3 updates)
+\end{lstlisting}
+
+\begin{fonte}
+\textbf{Fonte.} Recurso desta versão. O resultado medido está na \hyperref[s9]{Seção 9.6}: equivalente às outras formas, sem ganho de qualidade.
 \end{fonte}
 
 \section{Calibração automática das temperaturas}\label{s8}
@@ -1140,6 +1164,21 @@ Mesma configuração da Seção 9.1; o intervalo fixo é de 50 propostas. Desvio
 
 O intervalo automático ficou equivalente ao fixo dentro do ruído, com tendência a ser um pouco pior (na média dos seis tipos, $+8$ com 100 cidades e $+24$ com 200); a diferença mais nítida é a do tipo 5 com 100 cidades. Ele é uma conveniência, que elimina um parâmetro, e não um meio de obter soluções melhores; por isso não é o padrão. Esta tabela foi medida com a versão atual e repete, para o intervalo fixo, a medição da Seção 9.1; as pequenas diferenças entre as duas (por exemplo, 7506,1 contra 7478,9 no tipo 6) vêm dos tipos não reprodutíveis e dão a dimensão do ruído.
 
+\subsection{Número de atualizações distribuídas no PTL}
+
+Mesma configuração da Seção 9.1 (PTL 1000), nos seis tipos; média dos seis tipos, em 20 sementes cada. Entre parênteses, o número de atualizações da escada em cada execução. Os desvios-padrão por tipo ficaram entre 30 e 250.
+
+\begin{tabela}{>{\raggedright\arraybackslash}Xrrrr}
+\toprule
+\cab{Problema} & \cab{Fixo 50 (19)} & \cab{Automático (6)} & \cab{\code{setUpdateCount(5)}} & \cab{\code{setUpdateCount(20)}} \\
+\midrule
+TSP 100 & 7488,4 & 7492,9 & 7481,9 & 7490,6 \\
+TSP 200 & 11129,2 & 11142,0 & 11133,1 & 11127,4 \\
+\bottomrule
+\end{tabela}
+
+As quatro formas ficaram equivalentes dentro do ruído: a frequência com que a escada é atualizada não mudou a qualidade das soluções. Nos tipos reprodutíveis (1, 2 e 5), o intervalo fixo 50 repetiu exatamente os valores da Seção 9.1, o que confirma que a inclusão de \code{setUpdateCount} não alterou o comportamento anterior; o tempo de execução também não mudou (razão entre 0,997 e 1,002 contra a versão anterior, com escada fixa e com atualização dinâmica).
+
 \section{Testes, exemplos e estrutura de pastas}\label{s10}
 
 \begin{lstlisting}[style=saida]
@@ -1164,7 +1203,7 @@ PTAPI/
 
 \subsection*{Testes}
 
-A suíte \code{tests/\allowbreak{}test\_\allowbreak{}ptapi.cpp} tem 44 testes, sobre três problemas pequenos com codificações diferentes (permutação, binária e contínua). Cobre: as quatro distribuições de temperatura; todos os critérios de parada; a reprodutibilidade com semente para qualquer número de threads; a equivalência das formas de \code{evaluate}; os seis tipos de atualização dinâmica, com intervalo fixo e automático, e a ancoragem dos extremos; as duas calibrações; movimentos com probabilidades; checkpoint e retomada, incluindo arquivos danificados; os dois esquemas de troca; os critérios de parada novos e o motivo do término; a construção por réplica, também em paralelo; o tempo por componente; o gerenciador de experimentos, incluindo a retomada; as opções de linha de comando; as estatísticas; o tratamento de erros; e uma verificação estatística de que cada temperatura amostra a distribuição de Boltzmann, nos dois esquemas de troca. Deve ser executada depois de qualquer mudança no núcleo (\code{make test}) e, antes de uma liberação, também com \code{make tsan} e \code{make asan}.
+A suíte \code{tests/\allowbreak{}test\_\allowbreak{}ptapi.cpp} tem 45 testes, sobre três problemas pequenos com codificações diferentes (permutação, binária e contínua). Cobre: as quatro distribuições de temperatura; todos os critérios de parada; a reprodutibilidade com semente para qualquer número de threads; a equivalência das formas de \code{evaluate}; os seis tipos de atualização dinâmica, com intervalo fixo, automático e número de atualizações distribuídas no PTL (incluindo as rodadas em que ocorrem), e a ancoragem dos extremos; as duas calibrações; movimentos com probabilidades; checkpoint e retomada, incluindo arquivos danificados; os dois esquemas de troca; os critérios de parada novos e o motivo do término; a construção por réplica, também em paralelo; o tempo por componente; o gerenciador de experimentos, incluindo a retomada; as opções de linha de comando; as estatísticas; o tratamento de erros; e uma verificação estatística de que cada temperatura amostra a distribuição de Boltzmann, nos dois esquemas de troca. Deve ser executada depois de qualquer mudança no núcleo (\code{make test}) e, antes de uma liberação, também com \code{make tsan} e \code{make asan}.
 
 \subsection*{Exemplos por função}
 
@@ -1187,7 +1226,7 @@ Em \code{example/\allowbreak{}functions/\allowbreak{}}, \code{make run} compila 
 \code{exampleSwapScheme} & \code{setSwapScheme}, \code{getRoundTrips}, \code{getCommunicationBarrier} \\
 \code{exampleStatistics} & \code{getConvergence}, avaliações, tempos, taxas de aceitação \\
 \code{exampleV1Compatibility} & classe escrita para a v1, \code{setV1Compatibility} \\
-\code{exampleAutoUpdate} & \code{PT\_UPDATE\_AUTO}, \code{setAutoUpdate} \\
+\code{exampleAutoUpdate} & \code{PT\_UPDATE\_AUTO}, \code{setAutoUpdate}, \code{setUpdateCount}, \code{getUpdateRounds} \\
 \code{exampleTiming} & \code{setProfiling}, \code{getTiming} \\
 \code{exampleExperiment} & \code{PTExperiment}, \code{PTRunResult}, \code{ptResult}, curvas, \code{setShard}, \code{report} \\
 \code{exampleComparison} & \code{PTComparison} e os testes de \code{ptstat} \\
@@ -1208,7 +1247,7 @@ As cópias de SSP, IPMTC e RCPMS em \code{example/\allowbreak{}} foram reescrita
 \item \textbf{Nenhuma regra dinâmica superou de forma consistente uma boa escada fixa} nos problemas testados. O valor prático delas está em não exigir essa boa escada de partida.
 \item \textbf{A retomada de um checkpoint não é uma repetição bit a bit} (Seção 6.6).
 \item \textbf{As probabilidades dos movimentos são fixas}; a API mede o uso de cada movimento, mas não adapta os pesos.
-\item \textbf{O intervalo de atualização automático não melhora a qualidade} (Seção 9.5); elimina um parâmetro, e só.
+\item \textbf{O intervalo de atualização automático e o número de atualizações distribuídas no PTL não melhoram a qualidade} (Seções 9.5 e 9.6); são formas mais simples de escolher quando atualizar, e só.
 \item \textbf{A construção em paralelo exige código de construção seguro para threads} e, havendo soluções iniciais de mesmo custo, a melhor solução da rodada zero pode ser qualquer uma delas.
 \item \textbf{As execuções de um experimento são sequenciais}; o gerenciador não distribui execuções entre máquinas.
 \item \textbf{O cenário do irace foi validado com orçamento pequeno} (300 execuções); os parâmetros que ele devolveu não são uma recomendação.
@@ -1238,6 +1277,7 @@ Barreira de comunicação & Syed et al. (2019) & — \\
 \code{calibrateTemperatures} & Ideia relacionada: Ben-Ameur (2004) & Própria (amostra da segunda metade de uma descida; alvos padrão) \\
 \code{calibrateLadder} & Alvo de 23\%: Atchadé, Roberts e Rosenthal (2011) & Regra de correção: Miasojedow, Moulines e Vihola (2013). Própria: pilotos do PT, média na segunda metade, limite de 90\% \\
 Intervalo de atualização automático & Syed et al. (2019) (rodadas de ajuste dobradas) & Aplicação às seis regras da API \\
+Número de atualizações distribuídas no PTL & — & Próprio \\
 Integração com o irace & López-Ibáñez et al. (2016) & Opções de linha de comando e os três custos \\
 Comparação de configurações & Mann e Whitney (1947); Wilcoxon (1945); Friedman (1937); Holm (1979); metodologia de Demšar (2006) & Valores-$p$ exatos com empates; tabelas \\
 Tempo até o alvo & Aiex, Resende e Ribeiro (2007) & Apenas os dados do gráfico \\
