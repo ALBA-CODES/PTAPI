@@ -382,7 +382,7 @@ class PTExperiment{
 			grid.push_back(0.0);
 			const double lo = byTime ? std::min(firstStep, last) : 1.0;
 			for(int j = 0; j < curvePoints; ++j){
-				double x = (curvePoints > 1) ? lo*std::pow(last/lo, (double)j/(double)(curvePoints - 1)) : last;
+				double x = (curvePoints > 1 && j < curvePoints - 1) ? lo*std::pow(last/lo, (double)j/(double)(curvePoints - 1)) : last;
 				if(!byTime) x = std::floor(x + 0.5);
 				if(x > grid.back()) grid.push_back(x);
 			}
@@ -390,7 +390,10 @@ class PTExperiment{
 			const std::string s(1, sep);
 			std::ofstream o(file.c_str(), std::ios::trunc);
 			o << (byTime ? "seconds" : "round") << s << "runs" << s << "best" << s << "median" << s << "mean" << s << "worst\n";
+			std::string previous;   // two grid points that print the same (close times) give one line
 			for(double x : grid){
+				const std::string xs = num(x);
+				if(xs == previous) continue;
 				std::vector<double> v;
 				for(const PTRunResult& r : in.runs){
 					double y;
@@ -401,7 +404,8 @@ class PTExperiment{
 				double mean = 0.0;
 				for(double y : v) mean += y/(double)v.size();
 				const double median = (v.size() % 2) ? v[v.size()/2] : 0.5*(v[v.size()/2 - 1] + v[v.size()/2]);
-				o << num(x) << s << v.size() << s << num(v.front(), 17) << s << num(median) << s << num(mean) << s << num(v.back(), 17) << "\n";
+				previous = xs;
+				o << xs << s << v.size() << s << num(v.front(), 17) << s << num(median) << s << num(mean) << s << num(v.back(), 17) << "\n";
 			}
 		}
 		// Time-to-target of an instance with a reference: the times of the executions
